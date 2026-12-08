@@ -1,0 +1,51 @@
+# Prep Library — homelab Kiwix server
+# Deploy as a Portainer stack from this Git repo (compose path: homelab/docker-compose.yml)
+# or with:  docker compose -f homelab/docker-compose.yml up -d
+#
+# Environment (set in Portainer > Stack > Environment variables, or a .env file):
+#   KIWIX_DATA    folder on the Docker host for the archives (needs lots of space), default /opt/kiwix
+#   KIWIX_PORT    port for the reader, default 8090
+#   GITHUB_TOKEN  fine-grained token with Contents: READ on prep-planner-data (lets the server follow
+#                 the list you pick in the app). Leave empty to use ZIMS below instead.
+#   ZIMS          optional comma-separated list of archive names, used when GITHUB_TOKEN is empty
+services:
+  kiwix:
+    image: ghcr.io/kiwix/kiwix-tools:latest
+    container_name: prep-kiwix
+    restart: unless-stopped
+    ports: ["${KIWIX_PORT:-8090}:8080"]
+    volumes: ["${KIWIX_DATA:-/opt/kiwix}:/data"]
+    entrypoint: ["/bin/sh", "-c"]
+    # Serves every finished .zim; restarts itself when the updater changes the set.
+    command:
+      - |
+        mkdir -p /data/zim
+        while true; do
+          set -- /data/zim/*.zim
+          if [ -e "$$1" ]; then
+            kiwix-serve --port 8080 "$$@" & PID=$$!
+          else
+            echo "No archives yet - waiting for the updater"; PID=""
+          fi
+          STAMP=$$(cat /data/zim/.changed 2>/dev/null)
+          while [ "$$(cat /data/zim/.changed 2>/dev/null)" = "$$STAMP" ]; do
+            if [ -n "$$PID" ] && ! kill -0 $$PID 2>/dev/null; then break; fi
+            sleep 30
+          done
+          [ -n "$$PID" ] && kill $$PID 2>/dev/null; sleep 2
+        done
+
+  updater:
+    image: python:3.12-alpine
+    container_name: prep-kiwix-updater
+    restart: unless-stopped
+    volumes: ["${KIWIX_DATA:-/opt/kiwix}:/data"]
+    environment:
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      DATA_REPO: ${DATA_REPO:-matt-opsahl/prep-planner-data}
+      ZIMS: ${ZIMS:-}
+      CHECK_MINUTES: ${CHECK_MINUTES:-30}
+    # Always runs the newest updater from the public repo.
+    command: >
+      sh -c "wget -qO /tmp/updater.py https://raw.githubusercontent.com/matt-opsahl/prep-planner/main/homelab/updater.py
+      && exec python -u /tmp/updater.py"

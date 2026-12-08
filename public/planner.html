@@ -1,0 +1,730 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1d2a1f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Prep Planner">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>Prep Planner (archived)</title>
+<style>
+:root{--bg:#f4f2ec;--card:#fff;--ink:#1e231f;--mute:#667064;--line:#dcd8cc;--acc:#3f6b3a;--acc2:#e3eee0;--warn:#b3541e;--warnbg:#fbe9df;--bad:#a8231d;--badbg:#f8dedc;--ok:#2f7a3b;--chip:#ecebe4}
+@media (prefers-color-scheme:dark){:root{--bg:#141815;--card:#1e241f;--ink:#e6eae3;--mute:#9aa596;--line:#334033;--acc:#8fc283;--acc2:#26352a;--warn:#e59a63;--warnbg:#3a2a1f;--bad:#ef8079;--badbg:#3d2120;--ok:#8fc283;--chip:#2a312b}}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding:calc(env(safe-area-inset-top) + 8px) 12px 0}
+.top{display:flex;align-items:center;gap:10px;max-width:1000px;margin:0 auto}
+.top h1{font-size:17px;margin:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#syncBadge{font-size:12px;color:var(--mute);background:var(--chip);border-radius:999px;padding:3px 10px;cursor:pointer;white-space:nowrap}
+#syncBadge.err{color:var(--bad);background:var(--badbg)}
+nav{display:flex;gap:2px;overflow-x:auto;max-width:1000px;margin:6px auto 0;scrollbar-width:none}
+nav::-webkit-scrollbar{display:none}
+nav button{border:0;background:none;color:var(--mute);padding:8px 10px;font:inherit;font-size:14px;border-bottom:3px solid transparent;cursor:pointer;white-space:nowrap}
+nav button.on{color:var(--ink);border-bottom-color:var(--acc);font-weight:600}
+main{max-width:1000px;margin:0 auto;padding:12px 12px calc(env(safe-area-inset-bottom) + 60px)}
+h2{font-size:19px;margin:6px 0 10px}
+h3{font-size:16px;margin:0 0 6px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:10px}
+.grid .card{margin:0}
+.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.spread{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.mute{color:var(--mute)}.small{font-size:13px}
+.btn{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;padding:6px 11px;font:inherit;font-size:14px;cursor:pointer}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+@media (prefers-color-scheme:dark){.btn.pri{color:#10180f}}
+.btn.sm{padding:3px 8px;font-size:13px}
+.btn.danger{color:var(--bad)}
+.btn:disabled{opacity:.5;cursor:default}
+.seg{display:inline-flex;background:var(--chip);border-radius:9px;padding:2px;gap:2px;flex-wrap:wrap}
+.seg button{border:0;background:none;color:var(--mute);padding:5px 10px;border-radius:7px;font:inherit;font-size:13px;cursor:pointer}
+.seg button.on{background:var(--card);color:var(--ink);font-weight:600;box-shadow:0 1px 2px #0002}
+.chip{display:inline-block;background:var(--chip);border-radius:999px;padding:1px 8px;font-size:12px;color:var(--mute);margin:1px 2px 1px 0}
+.chip.warn{background:var(--warnbg);color:var(--warn)}.chip.bad{background:var(--badbg);color:var(--bad)}.chip.ok{background:var(--acc2);color:var(--ok)}
+.bar{height:8px;background:var(--chip);border-radius:9px;overflow:hidden;margin:4px 0}
+.bar>i{display:block;height:100%;background:var(--acc);border-radius:9px}
+ul.check{list-style:none;padding:0;margin:6px 0}
+ul.check li{display:flex;gap:8px;align-items:flex-start;padding:5px 0;border-top:1px solid var(--line)}
+ul.check li:first-child{border-top:0}
+ul.check li .t{flex:1}
+ul.check li.done .t{color:var(--mute);text-decoration:line-through}
+input[type=checkbox]{width:18px;height:18px;margin-top:2px;accent-color:var(--acc)}
+.list .it{display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.list .it:first-child{border-top:0}
+.list .it .t{flex:1;min-width:0}
+.list .it .t b{display:block;overflow-wrap:anywhere}
+input,select,textarea{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:7px 9px;width:100%}
+textarea{min-height:90px;resize:vertical}
+label.f{display:block;margin-bottom:9px;font-size:13px;color:var(--mute)}
+label.f>span{display:block;margin-bottom:3px}
+.f2{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
+dialog{border:0;border-radius:14px;padding:0;width:min(560px,94vw);max-height:90vh;background:var(--card);color:var(--ink)}
+dialog::backdrop{background:#0008}
+dialog form{padding:14px;overflow:auto;max-height:90vh}
+.empty{color:var(--mute);text-align:center;padding:20px 10px}
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+.toolbar input,.toolbar select{width:auto;flex:1;min-width:120px}
+.md h1,.md h2,.md h3{margin:10px 0 4px}.md p{margin:6px 0}.md ul{margin:4px 0;padding-left:20px}
+.md a,a{color:var(--acc)}
+.comment{border-left:3px solid var(--line);padding:3px 0 3px 9px;margin:6px 0}
+.stat{font-size:26px;font-weight:700;line-height:1.1}
+#toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 16px);transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 14px;border-radius:9px;font-size:14px;opacity:0;transition:.2s;pointer-events:none;z-index:20}
+#toast.show{opacity:1}
+#printArea{display:none}
+@media print{body.printing header,body.printing main,body.printing #toast{display:none}body.printing #printArea{display:block;color:#000;background:#fff}#printArea li{margin:3px 0}}
+</style>
+</head>
+<body>
+<header>
+  <div class="top"><h1 id="title">Prep Planner</h1><span id="syncBadge" onclick="go('settings')">…</span></div>
+  <nav id="nav"></nav>
+</header>
+<main id="main"></main>
+<dialog id="dlg"><form method="dialog" id="dlgForm"></form></dialog>
+<div id="toast"></div>
+<div id="printArea"></div>
+
+<script>
+'use strict';
+/* ====================================================================
+   Prep Planner — offline-first, syncs to a private GitHub repo.
+   Data: one JSON (state.json) of people + items, merged item-by-item
+   (newest updatedAt wins), so two people can edit at once without
+   conflicts. Library files live in the data repo under library/ and
+   are cached on each device in IndexedDB.
+   ==================================================================== */
+
+const CATS = ['Water','Food','Medical','Heat & Shelter','Power & Light','Comms','Tools','Hygiene & Sanitation','Docs & Cash','Clothing','Vehicle','Pets','Kids','Security','Other'];
+const SCEN = ['Get the kids','Go-bag / leave fast','Winter storm / cold','Flood / evacuation','Grid down / no comms','Long-term self-reliance','Vehicle','Medical','General'];
+const LIBCATS = ['Medical & First Aid','Water & Food','Food Preservation','Shelter & Heat','Power & Energy','Comms & Radio','Navigation & Maps','Vehicles & Repair','Gardening','Skills & How-to','Manuals','Documents & Plans','Other'];
+const SKILLSTATES = [['','—'],['want','Want to learn'],['learning','Learning'],['solid','Solid']];
+const LS_STATE='prep.state', LS_SET='prep.settings';
+
+/* ---------------- state ---------------- */
+let state = load(LS_STATE) || {schema:1, people:{}, items:{}};
+let settings = Object.assign({repo:'matt-opsahl/prep-planner-data', token:'', device:'', me:'', offlineAll:false, pinned:{}, lastSync:0}, load(LS_SET)||{});
+const ui = {tab:'home', scope:{}, filter:{}, open:{}};
+
+function load(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}}
+function saveState(){try{localStorage.setItem(LS_STATE, JSON.stringify(state))}catch(e){toast('Could not save on this device: '+e.message)}}
+function saveSettings(){localStorage.setItem(LS_SET, JSON.stringify(settings))}
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+const now=()=>Date.now();
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const $=s=>document.querySelector(s);
+const people=()=>Object.values(state.people).filter(p=>!p.deleted).sort((a,b)=>(a.createdAt||0)-(b.createdAt||0));
+const person=id=>state.people[id];
+const pname=id=>id==='shared'?'Shared':!id?'Starter pack':(person(id)?.name||'Someone');
+const me=()=>settings.me && person(settings.me) && !person(settings.me).deleted ? settings.me : '';
+const all=(type)=>Object.values(state.items).filter(i=>i.type===type && !i.deleted);
+const mine=(i)=> i.owner==='shared' || i.owner===me();
+function fmtDate(d){if(!d)return'';const x=new Date(d+'T00:00');return x.toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'})}
+function ago(t){if(!t)return'never';const s=(now()-t)/1000;if(s<60)return'just now';if(s<3600)return Math.floor(s/60)+'m ago';if(s<86400)return Math.floor(s/3600)+'h ago';return Math.floor(s/86400)+'d ago'}
+function daysUntil(d){if(!d)return null;const t=new Date();t.setHours(0,0,0,0);return Math.round((new Date(d+'T00:00')-t)/86400000)}
+function money(n){return '$'+(Number(n)||0).toLocaleString(undefined,{minimumFractionDigits:0,maximumFractionDigits:2})}
+function fmtBytes(b){if(!b)return'0 B';const u=['B','KB','MB','GB'];let i=0;while(b>=1024&&i<3){b/=1024;i++}return b.toFixed(i?1:0)+' '+u[i]}
+function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove('show'),2600)}
+
+function put(item, opts={}){
+  item.updatedAt=now(); item.updatedBy=me();
+  if(!item.createdAt){item.createdAt=item.updatedAt; item.createdBy=me();}
+  state.items[item.id]=item; saveState(); scheduleSync();
+  if(!opts.quiet) render();
+  return item;
+}
+function putPerson(p){p.updatedAt=now(); if(!p.createdAt)p.createdAt=p.updatedAt; state.people[p.id]=p; saveState(); scheduleSync(); render();}
+function remove(id){const i=state.items[id]; if(!i)return; put({...i, deleted:true});}
+const clone=o=>JSON.parse(JSON.stringify(o));
+
+/* ---------------- merge ---------------- */
+function merge(a,b){
+  const out={schema:1, people:{}, items:{}};
+  for(const src of [a,b]){ if(!src) continue;
+    for(const k of ['people','items']) for(const [id,v] of Object.entries(src[k]||{})){
+      const cur=out[k][id]; if(!cur || (v.updatedAt||0)>(cur.updatedAt||0)) out[k][id]=v;
+    }}
+  return out;
+}
+function canon(s){const o={schema:1,people:{},items:{}};for(const k of ['people','items'])for(const id of Object.keys(s[k]||{}).sort())o[k][id]=s[k][id];return JSON.stringify(o)}
+
+/* ---------------- GitHub sync ---------------- */
+let syncTimer=null, syncing=false, syncAgain=false, syncMsg='', syncErr=false;
+function scheduleSync(ms=2500){clearTimeout(syncTimer); syncTimer=setTimeout(sync, ms)}
+function gh(path, opts={}, accept='application/vnd.github+json'){
+  return fetch(`https://api.github.com/repos/${settings.repo}/contents/${path.split('/').map(encodeURIComponent).join('/')}`, {
+    ...opts, cache:'no-store',
+    headers:{Authorization:'Bearer '+settings.token.trim(), Accept:accept, 'X-GitHub-Api-Version':'2022-11-28', ...(opts.headers||{})}
+  });
+}
+function b64encUtf8(str){const bytes=new TextEncoder().encode(str);let bin='';for(let i=0;i<bytes.length;i+=0x8000)bin+=String.fromCharCode.apply(null,bytes.subarray(i,i+0x8000));return btoa(bin)}
+function b64decUtf8(b64){const bin=atob(b64.replace(/\s/g,''));const bytes=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);return new TextDecoder().decode(bytes)}
+async function sync(){
+  if(!settings.token){setBadge('Sync off — add key in Settings', true); return}
+  if(!navigator.onLine){setBadge('Offline — saved on this device'); return}
+  if(syncing){syncAgain=true; return}
+  syncing=true; setBadge('Syncing…');
+  try{
+    for(let attempt=0; attempt<3; attempt++){
+      let remote=null, sha=null;
+      const r=await gh('state.json');
+      if(r.status===200){const j=await r.json(); sha=j.sha; remote=JSON.parse(b64decUtf8(j.content));}
+      else if(r.status!==404){throw new Error(await errText(r))}
+      const merged=merge(state, remote);
+      const changedLocal = canon(merged)!==canon(state);
+      if(!remote || canon(merged)!==canon(remote)){
+        const body={message:`sync from ${settings.device||'device'} (${pname(me())})`, content:b64encUtf8(JSON.stringify(merged,null,1))};
+        if(sha) body.sha=sha;
+        const w=await gh('state.json',{method:'PUT', body:JSON.stringify(body)});
+        if(w.status===409||w.status===422){continue}
+        if(!w.ok) throw new Error(await errText(w));
+      }
+      state=merged; saveState();
+      settings.lastSync=now(); saveSettings();
+      if(changedLocal) render();
+      break;
+    }
+    await uploadPendingFiles();
+    await fetchOfflineFiles();
+    syncErr=false; setBadge('Synced '+ago(settings.lastSync));
+  }catch(e){ syncErr=true; setBadge('Sync problem', true); syncMsg=e.message; console.warn(e); }
+  finally{ syncing=false; if(syncAgain){syncAgain=false; scheduleSync(500)} if(ui.tab==='settings') render(); }
+}
+async function errText(r){let t='';try{t=(await r.json()).message}catch(e){}
+  if(r.status===401) return 'The key was rejected (401). Check it was pasted fully and hasn\'t expired.';
+  if(r.status===403||r.status===404) return `GitHub said ${r.status} ${t}. Check the repo name and that the key has Contents: Read and write on it.`;
+  return `GitHub ${r.status} ${t}`}
+function setBadge(t, err){const b=$('#syncBadge'); b.textContent=t; b.classList.toggle('err', !!err||syncErr)}
+
+/* ---------------- Library files (IndexedDB) ---------------- */
+let dbp=null;
+function db(){ if(!dbp) dbp=new Promise((res,rej)=>{const r=indexedDB.open('prep-files',1); r.onupgradeneeded=()=>r.result.createObjectStore('files'); r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error)}); return dbp }
+async function idb(mode, fn){const d=await db(); return new Promise((res,rej)=>{const tx=d.transaction('files',mode); const st=tx.objectStore('files'); const r=fn(st); tx.oncomplete=()=>res(r&&r.result); tx.onerror=()=>rej(tx.error)})}
+const fileGet=k=>idb('readonly',s=>s.get(k));
+const filePut=(k,blob)=>idb('readwrite',s=>s.put(blob,k));
+const fileDel=k=>idb('readwrite',s=>s.delete(k));
+const fileKeys=()=>idb('readonly',s=>s.getAllKeys());
+let localFiles=new Set();
+async function refreshLocalFiles(){try{localFiles=new Set(await fileKeys())}catch(e){localFiles=new Set()}}
+function blobToB64(blob){return new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>res(String(fr.result).split(',')[1]);fr.onerror=()=>rej(fr.error);fr.readAsDataURL(blob)})}
+async function uploadPendingFiles(){
+  for(const d of all('doc')){
+    if(!d.file || d.file.uploaded || d.file.uploader!==settings.device) continue;
+    const blob=await fileGet(d.file.path); if(!blob) continue;
+    setBadge('Uploading '+d.title+'…');
+    const w=await gh(d.file.path,{method:'PUT', body:JSON.stringify({message:`library: add ${d.file.name}`, content:await blobToB64(blob)})});
+    if(w.status===422){/* already there */} else if(!w.ok) throw new Error('Upload failed for '+d.title+': '+await errText(w));
+    const cur=state.items[d.id]; put({...cur, file:{...cur.file, uploaded:true}}, {quiet:true});
+  }
+}
+function wantsOffline(d){return settings.offlineAll || settings.pinned[d.id]}
+async function fetchOfflineFiles(){
+  await refreshLocalFiles();
+  for(const d of all('doc')){
+    if(!d.file || !d.file.uploaded || localFiles.has(d.file.path) || !wantsOffline(d)) continue;
+    setBadge('Saving '+d.title+' offline…');
+    await downloadFile(d);
+  }
+  // clean up files deleted by anyone
+  const live=new Set(all('doc').map(d=>d.file?.path));
+  for(const k of localFiles) if(!live.has(k)) await fileDel(k);
+  await refreshLocalFiles();
+}
+async function downloadFile(d){
+  const r=await gh(d.file.path,{},'application/vnd.github.raw+json');
+  if(!r.ok) throw new Error('Download failed for '+d.title+': '+await errText(r));
+  const blob=new Blob([await r.arrayBuffer()],{type:d.file.mime||'application/octet-stream'});
+  await filePut(d.file.path, blob); localFiles.add(d.file.path);
+  return blob;
+}
+async function openDoc(id, download){
+  const d=state.items[id]; let blob=await fileGet(d.file.path).catch(()=>null);
+  if(!blob){
+    if(!navigator.onLine||!settings.token){toast('Not saved on this device yet — needs internet once'); return}
+    toast('Downloading…'); try{blob=await downloadFile(d)}catch(e){toast(e.message);return}
+    if(!wantsOffline(d)){settings.pinned[d.id]=true; saveSettings();}
+    render();
+  }
+  const url=URL.createObjectURL(blob);
+  if(download){const a=document.createElement('a');a.href=url;a.download=d.file.name;document.body.appendChild(a);a.click();a.remove()}
+  else window.open(url,'_blank');
+  setTimeout(()=>URL.revokeObjectURL(url),60000);
+}
+
+/* ---------------- starter content ---------------- */
+const K=(id,name,scenario,lines)=>({id:'tpl-kit-'+id,type:'kit',owner:'shared',name,scenario,entries:lines.map((t,i)=>{const [text,qty='',note='']=t.split('|');return{id:id+i,text,qty,note,done:false}})});
+const P=(id,title,scenario,trigger,steps,notes='')=>({id:'tpl-plan-'+id,type:'plan',owner:'shared',title,scenario,trigger,steps:steps.map((t,i)=>({id:id+i,text:t,done:false})),notes});
+function starterItems(){
+  const kits=[
+    K('gobag','Family go-bag (leave fast)','Go-bag / leave fast',[
+      'Water bottle + filter (Sawyer/LifeStraw type)|1 per person','No-cook food for 3 days|per person','Water purification tablets','First aid kit + personal meds|7-day supply','Written med list, doses, allergies, doctors','Copies of IDs, insurance, deeds, titles|paper in zip bag + encrypted USB','Cash in small bills','Phone charger + power bank|charged','Headlamp/flashlight + spare batteries|1 per person','Hand-crank / battery NOAA weather radio','Paper road maps with 2+ routes marked','Paper contact list + out-of-area contact','Change of clothes, socks, rain layer|per person','Warm hat, gloves, fleece|per person','Sturdy shoes by the door|per person','Glasses / contacts + solution','Hygiene kit: toothbrush, wipes, sanitizer, TP','N95 masks|2 per person','Emergency blankets|1 per person','Multitool, duct tape, paracord','Lighter + waterproof matches','Whistle|1 per person','Contractor trash bags|4','Notepad + pens','Kids: comfort item, snacks, game, ID card with parent phone #','Pets: food, leash, carrier, vet records, recent photo','Spare house + car keys']),
+    K('car','Winter vehicle kit','Vehicle',[
+      'Blankets or sleeping bag|1 per seat','Extra hats, mittens, wool socks, boots','Folding shovel','Ice scraper + snow brush','Sand, kitty litter or traction mats','Jumper cables or jump pack','Tow strap','Flashlight + spare batteries','Candle in a coffee can + matches|warmth/light','High-calorie snacks (nuts, bars, jerky)','Water in an insulated bottle','First aid kit','Phone charger cable + car adapter','Bright cloth/flag to tie to antenna','Whistle','Hand/toe warmers|10+ pairs','Habit: keep tank at least half full Nov–Mar']),
+    K('kidsvehicle','Get the kids: vehicle ready to roll','Get the kids',[
+      'Habit: tank never below half','Approved fuel cans, filled + stabilized|carry outside the cabin','Oil, coolant, washer fluid topped off; spare quart of oil','Spare tire aired up + jack + lug wrench checked','Tire plug kit + 12V air compressor','Jump pack (charged) or jumper cables','Paper road atlas with primary + backup routes marked','Printed list of fuel stops / hotels along the route','Cash in small bills (fuel, tolls, food if cards are down)','Car chargers + 2 power banks (charged)','Car seat / booster that fits the child now|check yearly','Kids: clothes, warm layers, blanket, pillow, comfort item','Kids: snacks, drinks, games/books (no-power options)','Kids: meds, allergy info, insurance card copy','Custody / guardianship papers + child\'s birth certificate copy|paper + phone','School / daycare pickup authorization on file with your name','Contact card: co-parent, school, pediatrician, out-of-area contact|paper','Food + water for the round trip with the kids','First aid kit','Sleeping bags / blankets for everyone','Flashlight + headlamp','Toilet paper, wipes, sanitizer, trash bags','Window shades / sunshade','Winter: add the Winter vehicle kit items Nov–Mar']),
+    K('blizzard','Home: blizzard & extended cold','Winter storm / cold',[
+      'Water stored|see Goals (1 gal/person/day)','Non-perishable food + manual can opener|see Goals','CO detectors with battery backup|each level + sleeping areas','Smoke detectors tested','Safe backup heat plan (never grill/generator indoors)','Extra blankets + cold-rated sleeping bags','Flashlights, lanterns, batteries','Battery / hand-crank radio','Meds refilled before storm','Generator fuel stored safely + stabilizer','Know main water shutoff; plan to drip faucets','Ice melt + shovels + snowblower fuel','Fire extinguisher (ABC) checked','Phones and power banks charged before storm']),
+    K('flood','Flood / evacuation','Flood / evacuation',[
+      'Flood insurance in place (NFIP has a 30-day wait)','Sump pump + battery or water-powered backup','Know how to shut off power, gas, water','Valuables & documents moved up / waterproof box','Photo/video inventory of home for insurance','Sandbags or barriers plan','Rubber boots / waders, work gloves','Evacuation routes that avoid low roads|2+','Place to go (friends, family, hotel list)','Go-bags ready by the door','Vehicle fueled','Pet evacuation plan']),
+    K('griddown','Grid down / no comms','Grid down / no comms',[
+      'Cash in small bills','Paper maps + printed contact list','Out-of-area contact everyone checks in with','NOAA / AM-FM radio (hand-crank or battery)','FRS or GMRS radios|GMRS needs an FCC license','Ham radio (needs license) + programmed local repeaters','Power banks + solar charger','Lanterns / headlamps + batteries','Outdoor camp stove + fuel (never indoors)','Water filter + unscented bleach','Fuel storage with stabilizer, rotated','Hand tools for repairs','Printed copies of key guides (Library)']),
+    K('firstaid','First aid kit (home)','Medical',[
+      'Adhesive bandages, assorted','Gauze pads + roller gauze','Medical tape','Tourniquet (CAT/SOFTT-W)|take a Stop the Bleed class','Pressure / Israeli bandage','Elastic wrap','Antiseptic wipes + antibiotic ointment','Pain relievers / fever reducers','Antihistamine','Anti-diarrheal + oral rehydration salts','Thermometer','Trauma shears + tweezers','Nitrile gloves','Burn gel / dressings','SAM splint','Instant cold packs','Rx meds rotation + copies of prescriptions','First aid manual (paper)']),
+    K('pantry','Long-term pantry basics','Long-term self-reliance',[
+      'Rice, white (stores best)','Dry beans / lentils','Rolled oats','Pasta','Flour + yeast / baking soda','Canned meats & fish','Canned vegetables & fruit','Peanut butter','Cooking oil','Salt, sugar, honey','Powdered milk','Coffee / tea','Multivitamins','Spices & bouillon','Food-grade buckets + mylar + O2 absorbers','Rotate: first in, first out','Garden seeds (open-pollinated)'])
+  ];
+  const plans=[
+    P('leave','Leave the area fast (family)','Go-bag / leave fast','Evacuation order, fire/chemical/flood threat, or we decide it\'s time',[
+      'Decide: go now, or shelter? (Don\'t wait for perfect info)','Each person grabs assigned bag + items (write assignments in notes)','Text the out-of-area contact: leaving, route, destination','Kill stove/heat as needed; lock up; leave a note on the door if helpful','Fuel up early in the trip if under half','Primary route — write it here','Backup route — write it here','Rally point near home if separated','Rally point out of town if separated','Destination options (each other\'s homes are a good fallback: GFK ↔ Twin Cities is ~300 mi)','Check-in times by text/radio every few hours'],'Who grabs what:\n- \n\nRoutes:\n- '),
+    P('kids','Get the kids','Get the kids','Something happens near where my kids are, or it looks like I may need to bring them home',[
+      'Reach the co-parent and/or school: where is my child right now, and are they safe?','Decide together: they shelter where they are, someone else picks up, I drive, or I fly','If driving: grab the vehicle kit, top off fuel, tell the out-of-area contact your route and timing','Check weather and road conditions along the whole route (511 + NWS)','Drive in legs; fuel at half a tank; don\'t push through exhaustion — plan overnight stops','Check in at set times (text first, calls second)','At pickup: have ID + custody/authorization papers ready','If you can\'t reach anyone: go to the agreed rally point near the child','Return route: may differ from the way in — check conditions again'],'Child / school / co-parent:\n- \n\nPrimary route:\n- \n\nBackup route:\n- \n\nRally point near the child:\n- \n\nOvernight / fuel stops:\n- '),
+    P('blizzard','Blizzard / extended cold at home','Winter storm / cold','Blizzard warning or forecast of multi-day extreme cold',[
+      'Fill vehicles with fuel, charge everything','Top off water, check food & meds','Test CO detectors','Bring in pets; check on neighbors','If power fails: close off unused rooms, gather in one heated room','Drip faucets / watch pipes','Generator only outdoors, well away from windows/doors','Do not travel; if stranded in a vehicle, stay with it'],''),
+    P('flood','Spring flood (Red River / local)','Flood / evacuation','Spring flood outlook / river crest forecast',[
+      'Watch NWS river forecasts and city updates','Confirm flood insurance + sump backup','Move valuables up; photograph belongings','Prepare sandbags / barriers if needed','Plan & pre-stage evacuation (pets, meds, docs)','Know when the city calls for evacuation and the route out'],''),
+    P('grid','Long power / grid outage','Grid down / no comms','Power out, or expected to be out for days',[
+      'Start outage checklist (power planner if you have one)','Fridge/freezer closed; eat fridge food first','Switch to radio for news','Conserve phone battery; agree on check-in times','Check on each other and family','Keep CO safety in mind with any fuel-burning heat'],''),
+    P('comms','Comms plan (when phones fail)','Grid down / no comms','Cell network down or overloaded',[
+      'Try text before calls (texts get through more often)','Out-of-area contact: name & number in notes','Check-in times (e.g., top of every 3rd hour)','Radio channels / frequencies in notes','Leave written notes at home/rally point'],'Out-of-area contact:\n\nRadio channels:\n')
+  ];
+  const skills=[
+    ['First aid / CPR','Medical'],['Stop the Bleed (tourniquet use)','Medical'],['Water purification','Water & Food'],['Fire starting','Shelter & Heat'],['Winter survival / cold weather','Shelter & Heat'],['Food preservation (canning, dehydrating)','Food'],['Gardening','Food'],['Cooking from food storage','Food'],['Map & compass navigation','Navigation'],['Ham radio (Technician license)','Comms'],['Vehicle basics: tires, jump start, fluids','Vehicles'],['Generator & electrical safety','Power'],['Home shutoffs: water, gas, power','Home'],['Basic plumbing & repairs','Home'],['Sewing / gear repair','Skills']
+  ].map(([name,cat],i)=>({id:'tpl-skill-'+i,type:'skill',owner:'shared',name,category:cat,notes:''}));
+  const links=[
+    ['Ready.gov — build a kit','https://www.ready.gov/kit','Official checklists'],['Red Cross — preparedness','https://www.redcross.org/get-help/how-to-prepare-for-emergencies.html',''],
+    ['NWS Grand Forks','https://www.weather.gov/fgf/','Local forecasts, warnings, river'],['NWS Twin Cities','https://www.weather.gov/mpx/','Local forecasts, warnings'],
+    ['North Dakota 511 (roads)','https://travel.dot.nd.gov/',''],['Minnesota 511 (roads)','https://511mn.org/',''],
+    ['MN Homeland Security & Emergency Mgmt','https://dps.mn.gov/divisions/hsem',''],['ND Dept. of Emergency Services','https://www.des.nd.gov/',''],
+    ['FloodSmart (NFIP)','https://www.floodsmart.gov/','Flood insurance'],['Stop the Bleed','https://www.stopthebleed.org/','Find a class'],
+    ['ARRL — getting licensed','https://www.arrl.org/getting-licensed','Ham radio'],['National Center for Home Food Preservation','https://nchfp.uga.edu/','Tested canning methods']
+  ].map(([title,url,note],i)=>({id:'tpl-link-'+i,type:'link',owner:'shared',title,url,note,category:'General'}));
+  const notes=[
+    {id:'tpl-note-water',type:'note',owner:'shared',category:'Water & Food',title:'Water storage & purification basics',body:`## How much
+- Plan **at least 1 gallon per person per day** (drinking + basic hygiene). More for hot weather, nursing, illness, pets.
+- Common targets: **3 days** for a go-bag, **2 weeks** at home.
+
+## Storing
+- Food-grade containers; keep cool and dark, off concrete is fine but away from chemicals.
+- Store-bought sealed water: follow the date. Self-filled: rotate about every 6 months.
+
+## Making water safe
+- **Boil:** rolling boil for 1 minute (3 minutes above 6,500 ft).
+- **Bleach:** plain, unscented household bleach. About **8 drops per gallon of 6%** bleach (6 drops of 8.25%). Stir, wait 30 minutes. Double it if water is cloudy or very cold (filter cloudy water first).
+- **Filters:** remove bacteria/protozoa; most don't remove viruses or chemicals.
+- Check current CDC/EPA guidance; save a printed copy in the Library.`},
+    {id:'tpl-note-car',type:'note',owner:'shared',category:'Shelter & Heat',title:'Stranded in a vehicle in winter',body:`- **Stay with the vehicle.** It's shelter and easier to find than a person on foot.
+- Run the engine about **10 minutes each hour** for heat. **Keep the tailpipe clear of snow** and crack a downwind window to prevent carbon monoxide buildup.
+- Turn the dome light on while running so you're visible; tie a bright cloth to the antenna.
+- Move arms/legs to keep blood flowing; share body heat; drink water.
+- Don't overexert shoveling — sweat chills you later.`},
+    {id:'tpl-note-co',type:'note',owner:'shared',category:'Power & Energy',title:'Carbon monoxide & generator safety',body:`- **Never** run a generator, grill, camp stove or charcoal indoors, in a garage, or near open windows/doors — even with the door open.
+- Keep generators **at least 20 feet** from the house, exhaust pointed away.
+- Battery-backed **CO alarms** on every level and near sleeping areas. Test them.
+- CO symptoms: headache, dizziness, weakness, nausea, confusion — get to fresh air and call 911.`},
+    {id:'tpl-note-ideas',type:'note',owner:'shared',category:'Documents & Plans',title:'How we use this app',body:`- **Shared** = templates, ideas, skills, links and the library we both build on.
+- **Yours** = your own inventory, kits, goals, shopping and plans. You can see each other's, but only edit your own.
+- Like something on the other person's side? Use **Copy to mine** or **Add to my shopping**.
+- Put anything you want readable with no internet in the **Library** and turn on *Keep offline*.`}
+  ];
+  const ideas=[{id:'tpl-idea-mutual',type:'idea',owner:'shared',title:'Be each other\'s out-of-area destination',body:'GFK and the Twin Cities are far enough apart that the same storm or flood usually won\'t hit both. Each household could be the other\'s fallback: agree on routes, a spare key or code, and what to bring.',status:'idea',tags:'evacuation, plan'}];
+  return [...kits,...plans,...skills,...links,...notes,...ideas];
+}
+function seedShared(){
+  // Deterministic ids, so if both devices seed before syncing they merge into one copy.
+  let added=0;
+  for(const it of starterItems()) if(!state.items[it.id]){ it.createdAt=it.updatedAt=1; it.updatedBy=''; state.items[it.id]=it; added++; }
+  if(added) saveState();
+}
+function seedPerson(pid){
+  for(const [kind,label] of [['water','Water at home'],['food','Food at home']]){
+    const id=`goal-${kind}-${pid}`; if(!state.items[id]) state.items[id]={id,type:'goal',owner:pid,kind,title:label+' — 14 days',days:14,createdAt:now(),updatedAt:now(),updatedBy:pid};
+  }
+  saveState();
+}
+
+/* ---------------- navigation ---------------- */
+const TABS=[['home','Home'],['ideas','Brainstorm'],['kits','Kits'],['plans','Plans'],['inv','Inventory'],['goals','Goals'],['shop','Shopping'],['skills','Skills'],['library','Library'],['settings','Settings']];
+function go(t){ui.tab=t; location.hash=t; render(); window.scrollTo(0,0)}
+function renderNav(){ $('#nav').innerHTML=TABS.map(([k,l])=>`<button class="${ui.tab===k?'on':''}" onclick="go('${k}')">${l}</button>`).join('') }
+function scopeSeg(tab, withShared){
+  const opts=[...(withShared?[['shared','Shared']]:[]), ...people().map(p=>[p.id, p.id===me()?`Mine (${p.name})`:p.name])];
+  let cur=ui.scope[tab]; if(!opts.some(o=>o[0]===cur)) cur=ui.scope[tab]=(me()||opts[0]?.[0]);
+  return `<div class="seg">${opts.map(([v,l])=>`<button class="${cur===v?'on':''}" onclick="ui.scope['${tab}']='${v}';render()">${esc(l)}</button>`).join('')}</div>`;
+}
+function scopeOf(tab){return ui.scope[tab]}
+function canEdit(owner){return owner==='shared'||owner===me()}
+
+/* ---------------- generic form dialog ---------------- */
+function form(title, fields, vals, onSave, extraBtns=''){
+  const f=$('#dlgForm');
+  f.innerHTML=`<h3>${esc(title)}</h3>`+fields.map(fd=>{
+    const v=vals[fd.k]??fd.def??'';
+    const lab=`<span>${esc(fd.label)}</span>`;
+    let inp;
+    if(fd.type==='textarea') inp=`<textarea name="${fd.k}" ${fd.rows?`rows="${fd.rows}"`:''} placeholder="${esc(fd.ph||'')}">${esc(v)}</textarea>`;
+    else if(fd.type==='select') inp=`<select name="${fd.k}">${fd.options.map(o=>{const [ov,ol]=Array.isArray(o)?o:[o,o];return`<option value="${esc(ov)}" ${String(ov)===String(v)?'selected':''}>${esc(ol)}</option>`}).join('')}</select>`;
+    else if(fd.type==='file') inp=`<input type="file" name="${fd.k}" ${fd.multiple?'multiple':''}>`;
+    else inp=`<input name="${fd.k}" type="${fd.type||'text'}" value="${esc(v)}" ${fd.type==='number'?'step="any"':''} placeholder="${esc(fd.ph||'')}" ${fd.list?`list="dl-${fd.k}"`:''}>${fd.list?`<datalist id="dl-${fd.k}">${fd.list.map(o=>`<option value="${esc(o)}">`).join('')}</datalist>`:''}`;
+    return fd.half?`<label class="f" data-half>${lab}${inp}</label>`:`<label class="f">${lab}${inp}</label>`;
+  }).join('').replace(/(<label class="f" data-half>[\s\S]*?<\/label>)(<label class="f" data-half>[\s\S]*?<\/label>)/g,'<div class="f2">$1$2</div>')
+  +`<div class="spread" style="margin-top:6px"><div>${extraBtns}</div><div class="row"><button class="btn" value="cancel">Cancel</button><button class="btn pri" value="ok" id="dlgOk">Save</button></div></div>`;
+  const d=$('#dlg');
+  f.onsubmit=async e=>{
+    if(e.submitter?.value!=='ok') return;
+    e.preventDefault();
+    const out={}; for(const fd of fields){const el=f.elements[fd.k]; out[fd.k]= fd.type==='file'?el.files : fd.type==='number'?(el.value===''?'':Number(el.value)):el.value.trim();}
+    const okBtn=$('#dlgOk'); okBtn.disabled=true;
+    try{ const r=await onSave(out); if(r!==false) d.close(); } finally{ okBtn.disabled=false }
+  };
+  d.showModal();
+}
+function closeDlg(){$('#dlg').close()}
+function confirmDel(what, fn){ if(confirm(`Delete ${what}?`)) fn() }
+
+/* ---------------- views ---------------- */
+function render(){
+  if(!me() && ui.tab!=='settings'){ renderNav(); $('#main').innerHTML=viewWelcome(); return }
+  renderNav();
+  const v={home:viewHome,ideas:viewIdeas,kits:viewKits,plans:viewPlans,inv:viewInv,goals:viewGoals,shop:viewShop,skills:viewSkills,library:viewLibrary,settings:viewSettings}[ui.tab]||viewHome;
+  $('#main').innerHTML=v();
+  $('#title').textContent='Prep Planner'+(me()?' · '+pname(me()):'');
+}
+
+function viewWelcome(){
+  const ps=people();
+  return `<div class="card"><h2>Welcome</h2>
+  <p>This is a shared prep planner for you and your partner. Everything works offline and syncs through your private GitHub data repo.</p>
+  ${!settings.token?`<p class="mute small">Your partner may already have set things up. If so, add the shared key in <a href="#settings" onclick="go('settings')">Settings</a> first, sync, then pick your name below.</p>`:''}
+  ${ps.length?`<h3>Who are you?</h3><div class="row">${ps.map(p=>`<button class="btn" onclick="settings.me='${p.id}';saveSettings();render()">${esc(p.name)}</button>`).join('')}</div><p class="mute small" style="margin-top:10px">Not listed?</p>`:''}
+  <button class="btn pri" onclick="editPerson(null,true)">Set me up</button></div>`;
+}
+
+function viewHome(){
+  const m=me(), others=people().filter(p=>p.id!==m);
+  const inv=all('inv').filter(i=>i.owner===m);
+  const exp=inv.filter(i=>i.expires && daysUntil(i.expires)<=60).sort((a,b)=>a.expires.localeCompare(b.expires));
+  const goals=all('goal').filter(g=>g.owner===m);
+  const kits=all('kit').filter(k=>k.owner===m);
+  const shop=all('shop').filter(s=>s.owner===m && !s.bought);
+  const shopCost=shop.reduce((a,s)=>a+(Number(s.cost)||0)*(Number(s.qty)||1),0);
+  const recent=Object.values(state.items).filter(i=>i.updatedBy && i.updatedBy!==m && !i.deleted && i.type!=='skillprog').sort((a,b)=>b.updatedAt-a.updatedAt).slice(0,10);
+  const openIdeas=all('idea').filter(i=>i.status==='idea'||i.status==='try').length;
+  return `<div class="grid">
+  <div class="card"><h3>Goals</h3>${goals.length?goals.map(g=>{const p=goalProgress(g);return`<div class="small">${esc(g.title)} <span class="mute">${p.label}</span></div><div class="bar"><i style="width:${Math.min(100,p.pct)}%"></i></div>`}).join(''):'<p class="mute small">No goals yet.</p>'}<button class="btn sm" onclick="go('goals')">Open goals</button></div>
+  <div class="card"><h3>Expiring within 60 days</h3>${exp.length?`<div class="list">${exp.slice(0,8).map(i=>`<div class="it"><div class="t">${esc(i.name)} <span class="mute small">${esc(i.location||'')}</span></div>${expChip(i.expires)}</div>`).join('')}</div>`:'<p class="mute small">Nothing expiring soon.</p>'}<button class="btn sm" onclick="go('inv')">Inventory</button></div>
+  <div class="card"><h3>My kits</h3>${kits.length?kits.map(k=>{const t=k.entries.length,d=k.entries.filter(e=>e.done).length;return`<div class="small">${esc(k.name)} <span class="mute">${d}/${t}</span></div><div class="bar"><i style="width:${t?d/t*100:0}%"></i></div>`}).join(''):'<p class="mute small">Start one from a template on the Kits tab.</p>'}<button class="btn sm" onclick="go('kits')">Kits</button></div>
+  <div class="card"><h3>Shopping</h3><div class="stat">${shop.length} <span class="small mute">items · ${money(shopCost)}</span></div><button class="btn sm" onclick="go('shop')" style="margin-top:6px">Shopping list</button></div>
+  <div class="card"><h3>From ${others.length?esc(others.map(p=>p.name).join(', ')):'your partner'}</h3>${recent.length?`<div class="list">${recent.map(i=>`<div class="it"><div class="t small"><b>${esc(itemLabel(i))}</b><span class="mute">${esc(typeName(i.type))} · ${esc(pname(i.updatedBy))} · ${ago(i.updatedAt)}</span></div></div>`).join('')}</div>`:'<p class="mute small">No activity from others yet.</p>'}</div>
+  <div class="card"><h3>Brainstorm</h3><div class="stat">${openIdeas} <span class="small mute">open ideas</span></div><button class="btn sm" onclick="go('ideas')" style="margin-top:6px">Open board</button></div>
+  </div>`;
+}
+function itemLabel(i){return i.name||i.title||'(untitled)'}
+function typeName(t){return {kit:'Kit',plan:'Plan',inv:'Inventory',goal:'Goal',shop:'Shopping',skill:'Skill',idea:'Idea',comment:'Comment',link:'Link',note:'Library note',doc:'Library file'}[t]||t}
+function expChip(d){const n=daysUntil(d); if(n===null)return''; if(n<0)return`<span class="chip bad">expired ${fmtDate(d)}</span>`; if(n<=60)return`<span class="chip warn">${n}d · ${fmtDate(d)}</span>`; return`<span class="chip">${fmtDate(d)}</span>`}
+
+/* ---- Brainstorm ---- */
+const IDEA_ST=[['idea','💡 Idea'],['try','🔧 Trying'],['adopted','✅ Adopted'],['parked','💤 Parked']];
+function viewIdeas(){
+  const f=ui.filter.ideas||'open';
+  let ideas=all('idea'); if(f==='open') ideas=ideas.filter(i=>i.status==='idea'||i.status==='try'); else if(f!=='all') ideas=ideas.filter(i=>i.status===f);
+  ideas.sort((a,b)=>lastActivity(b)-lastActivity(a));
+  return `<div class="spread"><h2>Brainstorm</h2><button class="btn pri" onclick="editIdea()">+ New idea</button></div>
+  <div class="toolbar"><div class="seg">${[['open','Open'],...IDEA_ST.slice(2),['all','All']].map(([v,l])=>`<button class="${f===v?'on':''}" onclick="ui.filter.ideas='${v}';render()">${l}</button>`).join('')}</div></div>
+  ${ideas.length?ideas.map(ideaCard).join(''):'<div class="empty">No ideas here yet. Throw one out — gear, plans, questions, deals.</div>'}`;
+}
+function lastActivity(i){return Math.max(i.updatedAt, ...all('comment').filter(c=>c.parent===i.id).map(c=>c.updatedAt))}
+function ideaCard(i){
+  const cs=all('comment').filter(c=>c.parent===i.id).sort((a,b)=>a.createdAt-b.createdAt);
+  const st=IDEA_ST.find(s=>s[0]===i.status)||IDEA_ST[0];
+  return `<div class="card"><div class="spread"><h3>${esc(i.title)}</h3><select style="width:auto" onchange="setIdea('${i.id}',this.value)">${IDEA_ST.map(([v,l])=>`<option value="${v}" ${v===st[0]?'selected':''}>${l}</option>`).join('')}</select></div>
+  <div class="mute small">${esc(pname(i.createdBy))} · ${ago(i.createdAt)} ${(i.tags||'').split(',').filter(t=>t.trim()).map(t=>`<span class="chip">${esc(t.trim())}</span>`).join('')}</div>
+  <div class="md">${md(i.body||'')}</div>
+  ${cs.map(c=>`<div class="comment"><div class="small"><b>${esc(pname(c.createdBy))}</b> <span class="mute">${ago(c.createdAt)}</span> ${c.createdBy===me()?`<a href="#" class="small" onclick="event.preventDefault();confirmDel('comment',()=>remove('${c.id}'))">delete</a>`:''}</div><div class="md">${md(c.body)}</div></div>`).join('')}
+  <div class="row" style="margin-top:6px"><input id="cm-${i.id}" placeholder="Reply…" style="flex:1" onkeydown="if(event.key==='Enter')addComment('${i.id}')"><button class="btn sm" onclick="addComment('${i.id}')">Reply</button><button class="btn sm" onclick="editIdea('${i.id}')">Edit</button></div></div>`;
+}
+function setIdea(id,st){put({...state.items[id],status:st})}
+function addComment(pid){const el=$('#cm-'+pid); const v=el.value.trim(); if(!v)return; put({id:uid(),type:'comment',owner:'shared',parent:pid,body:v})}
+function editIdea(id){const i=id?state.items[id]:{}; form(id?'Edit idea':'New idea',[{k:'title',label:'Idea'},{k:'body',label:'Details',type:'textarea'},{k:'tags',label:'Tags (comma separated)'},{k:'status',label:'Status',type:'select',options:IDEA_ST,def:'idea'}],i,v=>{put({...(id?i:{id:uid(),type:'idea',owner:'shared'}),...v})}, id?`<button class="btn danger" type="button" onclick="closeDlg();confirmDel('this idea',()=>remove('${id}'))">Delete</button>`:'')}
+
+/* ---- Kits ---- */
+function viewKits(){
+  const sc=scopeOf('kits')||(ui.scope.kits='shared'); const seg=scopeSeg('kits',true); const s=scopeOf('kits');
+  const kits=all('kit').filter(k=>k.owner===s).sort((a,b)=>a.name.localeCompare(b.name));
+  const ed=canEdit(s);
+  return `<div class="spread"><h2>Kits & checklists</h2>${ed?`<button class="btn pri" onclick="editKit(null,'${s}')">+ New ${s==='shared'?'template':'kit'}</button>`:''}</div>
+  <div class="toolbar">${seg}</div>
+  ${s==='shared'?'<p class="mute small">Shared templates. Edit them together, then <b>Copy to mine</b> to start your own checklist.</p>':''}
+  ${kits.length?`<div class="grid">${kits.map(k=>kitCard(k,ed)).join('')}</div>`:`<div class="empty">No kits yet.${s===me()?' Copy one from Shared.':''}</div>`}`;
+}
+function kitCard(k,ed){
+  const t=k.entries.length,d=k.entries.filter(e=>e.done).length, tpl=k.owner==='shared', open=ui.open[k.id];
+  return `<div class="card"><div class="spread"><h3>${esc(k.name)}</h3><span class="chip">${esc(k.scenario||'')}</span></div>
+  ${!tpl?`<div class="small mute">${d} of ${t} ready</div><div class="bar"><i style="width:${t?d/t*100:0}%"></i></div>`:`<div class="small mute">${t} items</div>`}
+  <div class="row"><button class="btn sm" onclick="ui.open['${k.id}']=!ui.open['${k.id}'];render()">${open?'Hide':'Show'} items</button>
+  ${k.owner!==me()&&me()?`<button class="btn sm" onclick="copyKit('${k.id}')">Copy to mine</button>`:''}
+  <button class="btn sm" onclick="printKit('${k.id}')">Print</button>
+  ${ed?`<button class="btn sm" onclick="editKit('${k.id}')">Edit</button>`:''}</div>
+  ${open?`<ul class="check">${k.entries.map(e=>`<li class="${e.done&&!tpl?'done':''}">${tpl?'':`<input type="checkbox" ${e.done?'checked':''} ${ed?'':'disabled'} onchange="toggleEntry('${k.id}','${e.id}')">`}<div class="t">${esc(e.text)}${e.qty?` <span class="chip">${esc(e.qty)}</span>`:''}${e.note?`<div class="small mute">${esc(e.note)}</div>`:''}</div>${ed?`<button class="btn sm" onclick="editEntry('${k.id}','${e.id}')">✎</button>`:''}</li>`).join('')}</ul>
+  ${ed?`<div class="row"><input id="ne-${k.id}" placeholder="Add item… (use | for qty, e.g. Batteries AA | 24)" style="flex:1" onkeydown="if(event.key==='Enter')addEntry('${k.id}')"><button class="btn sm" onclick="addEntry('${k.id}')">Add</button></div>`:''}`:''}</div>`;
+}
+function toggleEntry(kid,eid){const k=clone(state.items[kid]); const e=k.entries.find(x=>x.id===eid); e.done=!e.done; put(k)}
+function addEntry(kid){const el=$('#ne-'+kid); const v=el.value.trim(); if(!v)return; const [text,qty='']=v.split('|').map(s=>s.trim()); const k=clone(state.items[kid]); k.entries.push({id:uid(),text,qty,note:'',done:false}); ui.open[kid]=true; put(k); setTimeout(()=>$('#ne-'+kid)?.focus(),0)}
+function editEntry(kid,eid){const k=clone(state.items[kid]); const e=k.entries.find(x=>x.id===eid);
+  form('Edit item',[{k:'text',label:'Item'},{k:'qty',label:'Qty / size',half:true},{k:'note',label:'Note',half:true}],e,v=>{Object.assign(e,v);put(k)},
+  `<button class="btn danger" type="button" onclick="closeDlg();delEntry('${kid}','${eid}')">Remove</button>`)}
+function delEntry(kid,eid){const k=clone(state.items[kid]); k.entries=k.entries.filter(x=>x.id!==eid); put(k)}
+function editKit(id,owner){const k=id?state.items[id]:{};
+  form(id?'Edit kit':'New kit',[{k:'name',label:'Name'},{k:'scenario',label:'Scenario',type:'select',options:SCEN,def:'General'}],k,v=>{put({...(id?k:{id:uid(),type:'kit',owner,entries:[]}),...v})},
+  id?`<button class="btn danger" type="button" onclick="closeDlg();confirmDel('this kit',()=>remove('${id}'))">Delete</button>`:'')}
+function copyKit(id){const k=clone(state.items[id]); const n={...k,id:uid(),owner:me(),entries:k.entries.map(e=>({...e,id:uid(),done:false})),copiedFrom:id}; delete n.createdAt; put(n); ui.scope.kits=me(); ui.open[n.id]=true; render(); toast('Copied to your kits')}
+function printKit(id){const k=state.items[id]; printOut(k.name, `<p>${esc(k.scenario||'')} — ${esc(pname(k.owner))}</p><ul>${k.entries.map(e=>`<li>${k.owner==='shared'?'☐':e.done?'☑':'☐'} ${esc(e.text)}${e.qty?` (${esc(e.qty)})`:''}${e.note?` — <i>${esc(e.note)}</i>`:''}</li>`).join('')}</ul>`)}
+function printOut(title, html){const p=$('#printArea'); p.innerHTML=`<h2>${esc(title)}</h2>${html}<p style="font-size:11px">Printed ${new Date().toLocaleDateString()} from Prep Planner</p>`; document.body.classList.add('printing'); setTimeout(()=>{window.print(); setTimeout(()=>document.body.classList.remove('printing'),500)},50)}
+
+/* ---- Plans ---- */
+function viewPlans(){
+  if(!ui.scope.plans) ui.scope.plans='shared';
+  const seg=scopeSeg('plans',true), s=scopeOf('plans'), ed=canEdit(s);
+  const plans=all('plan').filter(p=>p.owner===s).sort((a,b)=>a.title.localeCompare(b.title));
+  return `<div class="spread"><h2>Plans</h2>${ed?`<button class="btn pri" onclick="editPlan(null,'${s}')">+ New plan</button>`:''}</div>
+  <div class="toolbar">${seg}</div>
+  ${s==='shared'?'<p class="mute small">Scenario playbooks. Copy one to make it yours, then fill in your routes, rally points and contacts.</p>':''}
+  ${plans.length?plans.map(p=>planCard(p,ed)).join(''):'<div class="empty">No plans yet.</div>'}`;
+}
+function planCard(p,ed){const open=ui.open[p.id]; const tpl=p.owner==='shared';
+  return `<div class="card"><div class="spread"><h3>${esc(p.title)}</h3><span class="chip">${esc(p.scenario||'')}</span></div>
+  ${p.trigger?`<div class="small"><b>When:</b> ${esc(p.trigger)}</div>`:''}
+  <div class="row" style="margin-top:6px"><button class="btn sm" onclick="ui.open['${p.id}']=!ui.open['${p.id}'];render()">${open?'Hide':'Show'} steps</button>
+  ${p.owner!==me()&&me()?`<button class="btn sm" onclick="copyPlan('${p.id}')">Copy to mine</button>`:''}
+  <button class="btn sm" onclick="printPlan('${p.id}')">Print</button>
+  ${ed?`<button class="btn sm" onclick="editPlan('${p.id}')">Edit</button>`:''}</div>
+  ${open?`<ol class="check" style="list-style:none;padding:0">${p.steps.map((st,i)=>`<li class="${st.done&&!tpl?'done':''}" style="display:flex;gap:8px;padding:5px 0;border-top:1px solid var(--line)">${tpl?`<span class="mute">${i+1}.</span>`:`<input type="checkbox" ${st.done?'checked':''} ${ed?'':'disabled'} onchange="toggleStep('${p.id}','${st.id}')">`}<div class="t" style="flex:1">${esc(st.text)}</div></li>`).join('')}</ol>
+  ${p.notes?`<div class="md card" style="background:var(--bg)">${md(p.notes)}</div>`:''}`:''}</div>`}
+function toggleStep(pid,sid){const p=clone(state.items[pid]); const s=p.steps.find(x=>x.id===sid); s.done=!s.done; put(p)}
+function editPlan(id,owner){const p=id?state.items[id]:{steps:[]};
+  form(id?'Edit plan':'New plan',[{k:'title',label:'Title'},{k:'scenario',label:'Scenario',type:'select',options:SCEN,def:'General'},{k:'trigger',label:'When do we act?'},{k:'stepsText',label:'Steps (one per line)',type:'textarea',rows:8},{k:'notes',label:'Notes — routes, rally points, contacts, radio channels',type:'textarea',rows:6}],
+  {...p,stepsText:p.steps.map(s=>s.text).join('\n')},v=>{
+    const old=p.steps||[]; const steps=v.stepsText.split('\n').map(s=>s.trim()).filter(Boolean).map(t=>{const o=old.find(x=>x.text===t);return o?{...o}:{id:uid(),text:t,done:false}});
+    const {stepsText,...rest}=v; put({...(id?p:{id:uid(),type:'plan',owner}),...rest,steps})},
+  id?`<button class="btn danger" type="button" onclick="closeDlg();confirmDel('this plan',()=>remove('${id}'))">Delete</button>`:'')}
+function copyPlan(id){const p=clone(state.items[id]); const n={...p,id:uid(),owner:me(),steps:p.steps.map(s=>({...s,id:uid(),done:false})),copiedFrom:id}; delete n.createdAt; put(n); ui.scope.plans=me(); ui.open[n.id]=true; render(); toast('Copied to your plans')}
+function printPlan(id){const p=state.items[id]; printOut(p.title, `<p><b>When:</b> ${esc(p.trigger||'')}</p><ol>${p.steps.map(s=>`<li>${esc(s.text)}</li>`).join('')}</ol>${p.notes?`<div>${md(p.notes)}</div>`:''}`)}
+
+/* ---- Inventory ---- */
+function viewInv(){
+  const seg=scopeSeg('inv',false), s=scopeOf('inv'), ed=s===me();
+  const q=(ui.filter.invq||'').toLowerCase(), cat=ui.filter.invcat||'';
+  let items=all('inv').filter(i=>i.owner===s && (!cat||i.category===cat) && (!q||[i.name,i.location,i.notes].join(' ').toLowerCase().includes(q)));
+  const sort=ui.filter.invsort||'cat';
+  items.sort(sort==='exp'?(a,b)=>(a.expires||'9999').localeCompare(b.expires||'9999'):(a,b)=>(a.category||'').localeCompare(b.category||'')||a.name.localeCompare(b.name));
+  let lastCat=null;
+  return `<div class="spread"><h2>Inventory</h2><div class="row">${ed?`<button class="btn" onclick="exportICS()" title="Calendar file with a reminder the day before each expiration">📅 Expirations</button><button class="btn pri" onclick="editInv()">+ Add</button>`:''}</div></div>
+  <div class="toolbar">${seg}</div>
+  <div class="toolbar"><input placeholder="Search…" value="${esc(ui.filter.invq||'')}" oninput="ui.filter.invq=this.value;clearTimeout(window._q);window._q=setTimeout(()=>{render();const e=document.querySelector('.toolbar input');e.focus();e.setSelectionRange(e.value.length,e.value.length)},250)">
+  <select onchange="ui.filter.invcat=this.value;render()"><option value="">All categories</option>${CATS.map(c=>`<option ${c===cat?'selected':''}>${c}</option>`).join('')}</select>
+  <select onchange="ui.filter.invsort=this.value;render()"><option value="cat">By category</option><option value="exp" ${sort==='exp'?'selected':''}>By expiration</option></select></div>
+  ${items.length?`<div class="card list">${items.map(i=>{const head=sort==='cat'&&i.category!==lastCat?`<div class="it"><b class="small mute">${esc(lastCat=i.category||'Other')}</b></div>`:''; return head+`<div class="it"><div class="t"><b>${esc(i.name)}</b><span class="small mute">${esc([i.qty!==''&&i.qty!=null?`${i.qty} ${i.unit||''}`:'' ,i.location].filter(Boolean).join(' · '))}</span>${i.notes?`<div class="small mute">${esc(i.notes)}</div>`:''}</div>${expChip(i.expires)}${ed?`<button class="btn sm" onclick="editInv('${i.id}')">✎</button>`:`<button class="btn sm" onclick="toShop('${i.id}')" title="Add to my shopping list">+ Shop</button>`}</div>`}).join('')}</div>`:'<div class="empty">Nothing here yet.</div>'}`;
+}
+function invFields(){return[{k:'name',label:'Item'},{k:'category',label:'Category',type:'select',options:CATS,def:'Food'},{k:'qty',label:'Quantity',type:'number',half:true},{k:'unit',label:'Unit',half:true,list:['cans','bottles','gallons','lbs','boxes','packs','each','rolls','days']},{k:'location',label:'Where it\'s stored',list:[...new Set(all('inv').filter(i=>i.owner===me()).map(i=>i.location).filter(Boolean))]},{k:'expires',label:'Expires / rotate by',type:'date'},{k:'waterGal',label:'Water: gallons per unit',type:'number',half:true,ph:'e.g. 1 for a gallon jug'},{k:'calories',label:'Food: calories per unit',type:'number',half:true,ph:'from the label (servings × cal)'},{k:'notes',label:'Notes',type:'textarea',rows:2}]}
+function editInv(id){const i=id?state.items[id]:{}; form(id?'Edit item':'Add to inventory',invFields(),i,v=>{put({...(id?i:{id:uid(),type:'inv',owner:me()}),...v})},
+  id?`<button class="btn danger" type="button" onclick="closeDlg();confirmDel('this item',()=>remove('${id}'))">Delete</button>`:'')}
+function toShop(id){const i=state.items[id]; put({id:uid(),type:'shop',owner:me(),name:i.name,qty:'',cost:'',priority:'2',category:i.category,notes:'Seen in '+pname(i.owner)+'\'s inventory'}); toast('Added to your shopping list')}
+function exportICS(){
+  const items=all('inv').filter(i=>i.owner===me()&&i.expires); if(!items.length){toast('No expiration dates yet');return}
+  const d=s=>s.replace(/-/g,''); const stamp=new Date().toISOString().replace(/[-:]/g,'').slice(0,15)+'Z';
+  const nextDay=s=>{const x=new Date(s+'T00:00');x.setDate(x.getDate()+1);return x.toISOString().slice(0,10)};
+  const ev=items.map(i=>['BEGIN:VEVENT',`UID:${i.id}@prep-planner`,`DTSTAMP:${stamp}`,`DTSTART;VALUE=DATE:${d(i.expires)}`,`DTEND;VALUE=DATE:${d(nextDay(i.expires))}`,`SUMMARY:Prep: rotate/replace ${i.name.replace(/[,;\\]/g,' ')}`,`DESCRIPTION:${[i.qty&&`${i.qty} ${i.unit||''}`,i.location].filter(Boolean).join(' - ').replace(/[,;\\]/g,' ')}`,'BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:Expires tomorrow','TRIGGER:-P1D','END:VALARM','END:VEVENT'].join('\r\n'));
+  const blob=new Blob(['BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Prep Planner//EN\r\n'+ev.join('\r\n')+'\r\nEND:VCALENDAR\r\n'],{type:'text/calendar'});
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='prep-expirations.ics'; a.click();
+}
+
+/* ---- Goals ---- */
+function household(pid){const p=person(pid)||{}; return {n:(Number(p.adults)||0)+(Number(p.kids)||0), galPer:Number(p.galPerDay)||1, calPer:Number(p.calPerDay)||2000}}
+function goalProgress(g){
+  if(g.kind==='water'||g.kind==='food'){
+    const h=household(g.owner), inv=all('inv').filter(i=>i.owner===g.owner);
+    if(g.kind==='water'){const have=inv.reduce((a,i)=>a+(Number(i.qty)||0)*(Number(i.waterGal)||0),0), need=h.n*h.galPer*(Number(g.days)||0);
+      return {have,need,pct:need?have/need*100:0,label:`${round(have)} of ${round(need)} gal · ${h.n?round(have/(h.n*h.galPer)):0} days`}}
+    const have=inv.reduce((a,i)=>a+(Number(i.qty)||0)*(Number(i.calories)||0),0), need=h.n*h.calPer*(Number(g.days)||0);
+    return {have,need,pct:need?have/need*100:0,label:`${Math.round(have).toLocaleString()} of ${Math.round(need).toLocaleString()} cal · ${h.n?round(have/(h.n*h.calPer)):0} days`}
+  }
+  const have=Number(g.current)||0, need=Number(g.target)||0; return {have,need,pct:need?have/need*100:0,label:`${have} of ${need} ${g.unit||''}`}
+}
+const round=n=>Math.round(n*10)/10;
+function viewGoals(){
+  const seg=scopeSeg('goals',false), s=scopeOf('goals'), ed=s===me(), p=person(s)||{};
+  const goals=all('goal').filter(g=>g.owner===s);
+  const h=household(s);
+  return `<div class="spread"><h2>Goals</h2>${ed?`<button class="btn pri" onclick="editGoal()">+ New goal</button>`:''}</div>
+  <div class="toolbar">${seg}</div>
+  <div class="card"><div class="spread"><div><b>${esc(p.name||'')}'s household</b> <span class="mute small">${esc(p.home||'')}</span><div class="small">${Number(p.adults)||0} adults · ${Number(p.kids)||0} kids · ${Number(p.pets)||0} pets — planning ${h.galPer} gal water and ${h.calPer.toLocaleString()} cal per person per day</div></div>${ed?`<button class="btn sm" onclick="editPerson('${s}')">Edit</button>`:''}</div>
+  ${h.n===0?'<p class="chip warn">Set household size so water/food goals can be calculated.</p>':''}</div>
+  ${goals.length?goals.map(g=>{const pr=goalProgress(g); return `<div class="card"><div class="spread"><h3>${esc(g.title)}</h3>${ed?`<button class="btn sm" onclick="editGoal('${g.id}')">✎</button>`:''}</div>
+  <div class="bar"><i style="width:${Math.min(100,pr.pct)}%"></i></div><div class="small"><b>${Math.round(pr.pct)}%</b> · ${pr.label}</div>
+  ${g.kind==='water'?'<div class="small mute">Counts Inventory items with “gallons per unit” filled in.</div>':g.kind==='food'?'<div class="small mute">Counts Inventory items with “calories per unit” filled in.</div>':''}
+  ${g.notes?`<div class="small">${esc(g.notes)}</div>`:''}</div>`}).join(''):'<div class="empty">No goals.</div>'}`;
+}
+function editGoal(id){const g=id?state.items[id]:{kind:'custom'};
+  form(id?'Edit goal':'New goal',[{k:'title',label:'Goal'},{k:'kind',label:'Type',type:'select',options:[['water','Water (auto from inventory)'],['food','Food calories (auto from inventory)'],['custom','Custom (track by hand)']]},{k:'days',label:'Days (water/food goals)',type:'number',half:true},{k:'unit',label:'Unit (custom)',half:true,ph:'$, rounds, lbs…'},{k:'target',label:'Target (custom)',type:'number',half:true},{k:'current',label:'Current (custom)',type:'number',half:true},{k:'notes',label:'Notes',type:'textarea',rows:2}],g,v=>{put({...(id?g:{id:uid(),type:'goal',owner:me()}),...v})},
+  id?`<button class="btn danger" type="button" onclick="closeDlg();confirmDel('this goal',()=>remove('${id}'))">Delete</button>`:'')}
+
+/* ---- Shopping ---- */
+function viewShop(){
+  const seg=scopeSeg('shop',false), s=scopeOf('shop'), ed=s===me(), showBought=ui.filter.bought;
+  const items=all('shop').filter(i=>i.owner===s && (showBought||!i.bought)).sort((a,b)=>(a.bought-b.bought)||(Number(a.priority)||2)-(Number(b.priority)||2)||a.name.localeCompare(b.name));
+  const open=all('shop').filter(i=>i.owner===s&&!i.bought); const tot=open.reduce((a,i)=>a+(Number(i.cost)||0)*(Number(i.qty)||1),0);
+  const pr={1:'<span class="chip bad">High</span>',2:'',3:'<span class="chip">Low</span>'};
+  return `<div class="spread"><h2>Shopping</h2>${ed?`<button class="btn pri" onclick="editShop()">+ Add</button>`:''}</div>
+  <div class="toolbar">${seg}<label class="small row" style="width:auto"><input type="checkbox" ${showBought?'checked':''} onchange="ui.filter.bought=this.checked;render()" style="width:auto"> Show bought</label></div>
+  <div class="card"><b>${open.length}</b> to buy · est. <b>${money(tot)}</b></div>
+  ${items.length?`<div class="card list">${items.map(i=>`<div class="it" style="${i.bought?'opacity:.55':''}">${ed?`<input type="checkbox" ${i.bought?'checked':''} onchange="markBought('${i.id}',this.checked)">`:''}<div class="t"><b>${esc(i.name)}</b><span class="small mute">${esc([i.qty?`×${i.qty}`:'',i.cost!==''&&i.cost!=null?money(i.cost)+' ea':'',i.store].filter(Boolean).join(' · '))}</span>${i.link?` <a class="small" href="${esc(i.link)}" target="_blank" rel="noopener">link</a>`:''}${i.notes?`<div class="small mute">${esc(i.notes)}</div>`:''}</div>${pr[i.priority]||''}${ed?`<button class="btn sm" onclick="editShop('${i.id}')">✎</button>`:`<button class="btn sm" onclick="copyShop('${i.id}')">+ Mine</button>`}</div>`).join('')}</div>`:'<div class="empty">List is empty.</div>'}`;
+}
+function editShop(id){const i=id?state.items[id]:{priority:'2'};
+  form(id?'Edit item':'Add to shopping',[{k:'name',label:'Item'},{k:'qty',label:'Qty',type:'number',half:true},{k:'cost',label:'Est. cost each ($)',type:'number',half:true},{k:'priority',label:'Priority',type:'select',options:[['1','High'],['2','Normal'],['3','Low']],half:true},{k:'category',label:'Category',type:'select',options:CATS,def:'Other',half:true},{k:'store',label:'Store'},{k:'link',label:'Link',type:'url'},{k:'notes',label:'Notes',type:'textarea',rows:2}],i,v=>{put({...(id?i:{id:uid(),type:'shop',owner:me(),bought:false}),...v})},
+  id?`<button class="btn danger" type="button" onclick="closeDlg();confirmDel('this item',()=>remove('${id}'))">Delete</button>`:'')}
+function markBought(id,b){const i=state.items[id]; put({...i,bought:b,boughtAt:b?now():null},{quiet:true});
+  if(b && confirm(`Add "${i.name}" to your inventory?`)){ editInv(); setTimeout(()=>{const f=$('#dlgForm'); f.elements.name.value=i.name; if(i.qty)f.elements.qty.value=i.qty; if(i.category)f.elements.category.value=i.category},0) } else render()}
+function copyShop(id){const i=clone(state.items[id]); put({...i,id:uid(),owner:me(),bought:false,createdAt:undefined}); toast('Added to your list')}
+
+/* ---- Skills ---- */
+function viewSkills(){
+  const ps=people(); const skills=all('skill').sort((a,b)=>(a.category||'').localeCompare(b.category||'')||a.name.localeCompare(b.name));
+  const prog=(sid,pid)=>state.items[`sp-${sid}-${pid}`];
+  const lbl={want:'<span class="chip warn">Want</span>',learning:'<span class="chip">Learning</span>',solid:'<span class="chip ok">Solid</span>'};
+  return `<div class="spread"><h2>Skills</h2><button class="btn pri" onclick="editSkill()">+ Add skill</button></div>
+  <p class="mute small">Shared list. Tap your own status to change it.</p>
+  ${skills.length?`<div class="card list">${skills.map(s=>`<div class="it"><div class="t"><b>${esc(s.name)}</b><span class="small mute">${esc(s.category||'')}${s.notes?' · '+esc(s.notes):''}</span>
+  <div class="small" style="margin-top:3px">${ps.map(p=>{const v=prog(s.id,p.id)?.level||''; return p.id===me()?`<select style="width:auto;padding:2px 6px;font-size:12px" onchange="setSkill('${s.id}',this.value)"><option value="">${esc(p.name)}: —</option>${SKILLSTATES.slice(1).map(([k,l])=>`<option value="${k}" ${v===k?'selected':''}>${esc(p.name)}: ${l}</option>`).join('')}</select>`:`<span class="mute">${esc(p.name)}:</span> ${lbl[v]||'<span class="mute">—</span>'}`}).join(' &nbsp; ')}</div></div><button class="btn sm" onclick="editSkill('${s.id}')">✎</button></div>`).join('')}</div>`:'<div class="empty">No skills yet.</div>'}`;
+}
+function setSkill(sid,level){const id=`sp-${sid}-${me()}`; put({...(state.items[id]||{id,type:'skillprog',owner:me(),skill:sid}),level, deleted:false})}
+function editSkill(id){const s=id?state.items[id]:{}; form(id?'Edit skill':'Add skill',[{k:'name',label:'Skill'},{k:'category',label:'Category',list:[...new Set(all('skill').map(x=>x.category).filter(Boolean))]},{k:'notes',label:'Notes / where to learn'}],s,v=>{put({...(id?s:{id:uid(),type:'skill',owner:'shared'}),...v})},
+  id?`<button class="btn danger" type="button" onclick="closeDlg();confirmDel('this skill',()=>remove('${id}'))">Delete</button>`:'')}
+
+/* ---- Library ---- */
+function viewLibrary(){
+  if(!ui.scope.library) ui.scope.library='shared';
+  const seg=scopeSeg('library',true), s=scopeOf('library'), ed=canEdit(s);
+  const q=(ui.filter.libq||'').toLowerCase(), cat=ui.filter.libcat||'';
+  const match=i=>(!cat||i.category===cat)&&(!q||[i.title,i.notes,i.body,i.tags,i.file?.name].join(' ').toLowerCase().includes(q));
+  const docs=all('doc').filter(d=>d.owner===s&&match(d));
+  const notes=all('note').filter(d=>d.owner===s&&match(d));
+  const links=all('link').filter(d=>d.owner===s&&match(d));
+  const totalSize=all('doc').reduce((a,d)=>a+(d.file?.size||0),0);
+  const cats=[...new Set([...LIBCATS,...[...docs,...notes,...links].map(x=>x.category).filter(Boolean)])];
+  const byCat=arr=>{const g={};for(const x of arr)(g[x.category||'Other']??=[]).push(x);return Object.entries(g).sort((a,b)=>a[0].localeCompare(b[0]))};
+  return `<div class="spread"><h2>Library</h2>${ed?`<div class="row"><button class="btn" onclick="editLink(null,'${s}')">+ Link</button><button class="btn" onclick="editNote(null,'${s}')">+ Write a guide</button><button class="btn pri" onclick="addFiles('${s}')">+ Upload files</button></div>`:''}</div>
+  <div class="toolbar">${seg}</div>
+  <div class="toolbar"><input placeholder="Search library…" value="${esc(ui.filter.libq||'')}" oninput="ui.filter.libq=this.value;clearTimeout(window._q);window._q=setTimeout(()=>{render();const e=document.querySelectorAll('.toolbar input')[0];e.focus();e.setSelectionRange(e.value.length,e.value.length)},250)">
+  <select onchange="ui.filter.libcat=this.value;render()"><option value="">All categories</option>${cats.map(c=>`<option ${c===cat?'selected':''}>${esc(c)}</option>`).join('')}</select></div>
+  <div class="small mute" style="margin-bottom:8px">Library files total ${fmtBytes(totalSize)} in the data repo (GitHub recommends keeping a repo under 1 GB; 100 MB max per file). <span id="storeEst"></span> ${settings.offlineAll?'<span class="chip ok">Keeping all files offline on this device</span>':''}</div>
+  ${notes.length?`<h3>Guides & notes</h3>${byCat(notes).map(([c,arr])=>`<div class="card"><div class="small mute"><b>${esc(c)}</b></div><div class="list">${arr.sort((a,b)=>a.title.localeCompare(b.title)).map(n=>`<div class="it"><div class="t"><b><a href="#" onclick="event.preventDefault();ui.open['${n.id}']=!ui.open['${n.id}'];render()">${esc(n.title)}</a></b>${ui.open[n.id]?`<div class="md">${md(n.body||'')}</div>`:''}</div><button class="btn sm" onclick="printOut(state.items['${n.id}'].title, md(state.items['${n.id}'].body||''))">Print</button>${n.owner!==me()&&n.owner!=='shared'?`<button class="btn sm" onclick="copyNote('${n.id}')">Copy</button>`:''}${ed?`<button class="btn sm" onclick="editNote('${n.id}')">✎</button>`:''}</div>`).join('')}</div></div>`).join('')}`:''}
+  ${docs.length?`<h3>Files</h3>${byCat(docs).map(([c,arr])=>`<div class="card"><div class="small mute"><b>${esc(c)}</b></div><div class="list">${arr.sort((a,b)=>a.title.localeCompare(b.title)).map(docRow).join('')}</div></div>`).join('')}`:''}
+  ${links.length?`<h3>Links</h3><div class="card list">${links.sort((a,b)=>a.title.localeCompare(b.title)).map(l=>`<div class="it"><div class="t"><b><a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.title)}</a></b><span class="small mute">${esc(l.note||'')}</span></div>${ed?`<button class="btn sm" onclick="editLink('${l.id}')">✎</button>`:''}</div>`).join('')}</div><p class="small mute">Links need internet. For anything you'd want during an outage, save the page as a PDF and upload it.</p>`:''}
+  ${!docs.length&&!notes.length&&!links.length?'<div class="empty">Nothing here yet.</div>':''}`;
+}
+function docRow(d){
+  const local=localFiles.has(d.file?.path), pinned=wantsOffline(d), ed=canEdit(d.owner);
+  const st=!d.file?.uploaded?`<span class="chip warn">${d.file?.uploader===settings.device?'waiting to upload':'not uploaded yet'}</span>`:local?'<span class="chip ok">on this device</span>':'<span class="chip">online only</span>';
+  return `<div class="it"><div class="t"><b>${esc(d.title)}</b><span class="small mute">${esc(d.file?.name||'')} · ${fmtBytes(d.file?.size)} · ${esc(pname(d.createdBy))}</span> ${st}${d.notes?`<div class="small mute">${esc(d.notes)}</div>`:''}</div>
+  <button class="btn sm" onclick="openDoc('${d.id}')">Open</button>
+  <button class="btn sm" title="Keep this file saved on this device" onclick="pinDoc('${d.id}')">${pinned?'📌':'📍'}</button>
+  ${ed?`<button class="btn sm" onclick="editDoc('${d.id}')">✎</button>`:''}</div>`;
+}
+function pinDoc(id){if(settings.offlineAll){toast('“Keep all files offline” is on in Settings');return} settings.pinned[id]=!settings.pinned[id]; if(!settings.pinned[id])delete settings.pinned[id]; saveSettings(); if(settings.pinned[id]) {toast('Will keep this file offline'); scheduleSync(200)} else { const d=state.items[id]; fileDel(d.file.path).then(refreshLocalFiles).then(render) } render()}
+function addFiles(owner){
+  if(!settings.device){toast('Name this device in Settings first');go('settings');return}
+  form('Upload to library',[{k:'files',label:'Files (PDF, images, docs) — up to 95 MB each',type:'file',multiple:true},{k:'category',label:'Category',type:'select',options:LIBCATS,def:'Skills & How-to'},{k:'notes',label:'Notes (optional)'}],{},async v=>{
+    const files=[...v.files]; if(!files.length){toast('Pick at least one file');return false}
+    for(const f of files){
+      if(f.size>95*1024*1024){toast(`${f.name} is over 95 MB — too big for GitHub`);continue}
+      const id=uid(), path=`library/${id}-${f.name.replace(/[^\w.\-]+/g,'_')}`;
+      await filePut(path, f); localFiles.add(path);
+      settings.pinned[id]=true;
+      put({id,type:'doc',owner,title:f.name.replace(/\.[^.]+$/,'').replace(/[_-]+/g,' '),category:v.category,notes:v.notes,file:{path,name:f.name,size:f.size,mime:f.type,uploaded:false,uploader:settings.device}},{quiet:true});
+    }
+    saveSettings(); render(); scheduleSync(300); toast(files.length+' file(s) added — uploading when online');
+  });
+}
+function editDoc(id){const d=state.items[id]; form('Edit file details',[{k:'title',label:'Title'},{k:'category',label:'Category',type:'select',options:LIBCATS},{k:'notes',label:'Notes'}],d,v=>{put({...d,...v})},
+  `<button class="btn danger" type="button" onclick="closeDlg();deleteDoc('${id}')">Delete</button> <button class="btn" type="button" onclick="openDoc('${id}',true)">Save a copy</button>`)}
+async function deleteDoc(id){const d=state.items[id]; if(!confirm(`Delete "${d.title}" for everyone?`))return;
+  remove(id); await fileDel(d.file.path).catch(()=>{}); localFiles.delete(d.file.path);
+  if(d.file.uploaded && settings.token && navigator.onLine){ try{const r=await gh(d.file.path); if(r.ok){const j=await r.json(); await gh(d.file.path,{method:'DELETE',body:JSON.stringify({message:'library: remove '+d.file.name,sha:j.sha})})}}catch(e){console.warn(e)} }}
+function editNote(id,owner){const n=id?state.items[id]:{}; form(id?'Edit guide':'Write a guide',[{k:'title',label:'Title'},{k:'category',label:'Category',type:'select',options:LIBCATS,def:'Skills & How-to'},{k:'body',label:'Text — use ## for headings, - for lists, **bold**',type:'textarea',rows:14}],n,v=>{put({...(id?n:{id:uid(),type:'note',owner}),...v}); if(!id)ui.open[n.id]=true},
+  id?`<button class="btn danger" type="button" onclick="closeDlg();confirmDel('this guide',()=>remove('${id}'))">Delete</button>`:'')}
+function copyNote(id){const n=clone(state.items[id]); put({...n,id:uid(),owner:me(),createdAt:undefined}); toast('Copied')}
+function editLink(id,owner){const l=id?state.items[id]:{}; form(id?'Edit link':'Add link',[{k:'title',label:'Title'},{k:'url',label:'URL',type:'url'},{k:'category',label:'Category',type:'select',options:LIBCATS,def:'Other'},{k:'note',label:'Note'}],l,v=>{put({...(id?l:{id:uid(),type:'link',owner}),...v})},
+  id?`<button class="btn danger" type="button" onclick="closeDlg();confirmDel('this link',()=>remove('${id}'))">Delete</button>`:'')}
+
+/* ---- tiny markdown ---- */
+function md(src){
+  const lines=esc(src).split('\n'); let out='', inList=false;
+  const inline=s=>s.replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/\*(.+?)\*/g,'<i>$1</i>').replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g,'<a href="$2" target="_blank" rel="noopener">$1</a>').replace(/(^|\s)(https?:\/\/[^\s<]+)/g,'$1<a href="$2" target="_blank" rel="noopener">$2</a>');
+  for(const l of lines){
+    const m=l.match(/^\s*[-*]\s+(.*)/);
+    if(m){if(!inList){out+='<ul>';inList=true} out+=`<li>${inline(m[1])}</li>`; continue}
+    if(inList){out+='</ul>';inList=false}
+    const h=l.match(/^(#{1,3})\s+(.*)/);
+    if(h) out+=`<h${h[1].length+1}>${inline(h[2])}</h${h[1].length+1}>`; else if(l.trim()) out+=`<p>${inline(l)}</p>`;
+  }
+  if(inList)out+='</ul>'; return out;
+}
+
+/* ---- People & settings ---- */
+function editPerson(id, isMe){const p=id?person(id):{adults:1,kids:0,pets:0,galPerDay:1,calPerDay:2000};
+  form(id?'Edit household':'Set up a person',[{k:'name',label:'Name'},{k:'home',label:'Where (city / area)'},{k:'adults',label:'Adults',type:'number',half:true},{k:'kids',label:'Kids',type:'number',half:true},{k:'pets',label:'Pets',type:'number',half:true},{k:'galPerDay',label:'Water gal / person / day',type:'number',half:true},{k:'calPerDay',label:'Calories / person / day',type:'number'}],p,v=>{
+    if(!v.name){toast('Name is required');return false}
+    const np={...(id?p:{id:'p-'+uid()}),...v}; state.people[np.id]=np;
+    if(!id){seedShared(); seedPerson(np.id); if(isMe){settings.me=np.id; saveSettings()}}
+    putPerson(np);
+  })}
+function viewSettings(){
+  const ps=people();
+  return `<h2>Settings</h2>
+  <div class="card"><h3>Who's using this device</h3>
+  ${ps.length?`<div class="seg">${ps.map(p=>`<button class="${settings.me===p.id?'on':''}" onclick="settings.me='${p.id}';saveSettings();render()">${esc(p.name)}</button>`).join('')}</div>`:''}
+  <div class="row" style="margin-top:8px">${me()?`<button class="btn sm" onclick="editPerson('${me()}')">Edit my household</button>`:''}<button class="btn sm" onclick="editPerson(null,${!me()})">+ ${me()?'Add a person':'Set me up'}</button></div>
+  <p class="small mute">Each of you sets yourself up once on your own device. Your partner shows up here after syncing.</p></div>
+
+  <div class="card"><h3>Sync (GitHub)</h3>
+  <label class="f"><span>Data repo (owner/name)</span><input id="sRepo" value="${esc(settings.repo)}"></label>
+  <label class="f"><span>Key (fine-grained token, Contents: Read and write on the data repo only)</span><input id="sTok" type="password" value="${esc(settings.token)}" autocomplete="off"></label>
+  <label class="f"><span>This device's name</span><input id="sDev" value="${esc(settings.device)}" placeholder="e.g. Matt iPhone"></label>
+  <div class="row"><button class="btn pri" onclick="saveSync()">Save & sync now</button><span class="small ${syncErr?'':'mute'}" style="${syncErr?'color:var(--bad)':''}">${syncErr?esc(syncMsg):'Last sync: '+ago(settings.lastSync)}</span></div>
+  <p class="small mute">The key stays on this device only; it's never written into the synced data. Every sync is a commit in the data repo, so there's full history.</p></div>
+
+  <div class="card"><h3>Offline library</h3>
+  <label class="row small"><input type="checkbox" style="width:auto" ${settings.offlineAll?'checked':''} onchange="settings.offlineAll=this.checked;saveSettings();if(this.checked){askPersist();scheduleSync(200)}"> Keep <b>all</b> library files on this device</label>
+  <p class="small mute">Otherwise only files you pin (📌) are kept. <span id="storeEst2"></span></p>
+  <button class="btn sm" onclick="askPersist(true)">Ask browser to keep storage</button></div>
+
+  <div class="card"><h3>Backup</h3>
+  <div class="row"><button class="btn" onclick="exportBackup()">Export backup file</button><label class="btn">Import backup file<input type="file" accept=".json,application/json" style="display:none" onchange="importBackup(this.files[0])"></label></div>
+  <p class="small mute">Backup includes everything except library files (those are in the data repo and on devices that keep them offline). Import merges — it never deletes newer changes.</p></div>
+
+  <div class="card"><h3>About</h3><p class="small mute">Prep Planner · data on this device: ${Object.keys(state.items).length} items · <a href="#" onclick="event.preventDefault();if(confirm('Remove all Prep Planner data from THIS device? Synced data in GitHub is not touched.')){localStorage.removeItem(LS_STATE);indexedDB.deleteDatabase('prep-files');location.reload()}">Clear this device</a></p></div>`;
+}
+function saveSync(){settings.repo=$('#sRepo').value.trim(); settings.token=$('#sTok').value.trim(); settings.device=$('#sDev').value.trim(); saveSettings(); syncErr=false; sync()}
+async function askPersist(loud){try{const ok=await navigator.storage?.persist?.(); if(loud) toast(ok?'Browser will keep this app\'s storage':'Browser didn\'t promise — add to Home Screen / install the app for best results')}catch(e){} showEstimate()}
+async function showEstimate(){try{const e=await navigator.storage?.estimate?.(); const p=await navigator.storage?.persisted?.(); if(!e)return; const t=`This device: using ${fmtBytes(e.usage)} of ~${fmtBytes(e.quota)} available${p?' (kept)':''}.`; for(const id of ['storeEst','storeEst2']){const el=document.getElementById(id); if(el)el.textContent=t}}catch(e){}}
+function exportBackup(){const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([JSON.stringify(state,null,1)],{type:'application/json'})); a.download=`prep-planner-backup-${new Date().toISOString().slice(0,10)}.json`; a.click()}
+async function importBackup(f){if(!f)return; try{const s=JSON.parse(await f.text()); if(!s.items)throw new Error('Not a Prep Planner backup'); state=merge(state,s); saveState(); render(); scheduleSync(200); toast('Imported')}catch(e){toast(e.message)}}
+
+/* ---------------- boot ---------------- */
+window.addEventListener('hashchange',()=>{const t=location.hash.slice(1); if(TABS.some(x=>x[0]===t)&&t!==ui.tab){ui.tab=t;render()}});
+window.addEventListener('online',()=>scheduleSync(500));
+window.addEventListener('offline',()=>setBadge('Offline — saved on this device'));
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')scheduleSync(500)});
+setInterval(()=>{if(document.visibilityState==='visible')sync()}, 120000);
+(async function boot(){
+  const t=location.hash.slice(1); if(TABS.some(x=>x[0]===t)) ui.tab=t;
+  await refreshLocalFiles();
+  render(); showEstimate();
+  setBadge(settings.token?'Saved on this device':'Sync off — add key in Settings', !settings.token);
+  scheduleSync(300);
+  if('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(()=>{});
+})();
+</script>
+</body>
+</html>
