@@ -62,11 +62,12 @@ async function lsync() {
   if (!navigator.onLine) return;
   if (lui.syncing) { lui.again = true; return }
   lui.syncing = true;
+  const missing = [];
   try {
     for (const [kind, K] of Object.entries(LKINDS)) {
       for (let attempt = 0; attempt < 3; attempt++) {
         const {json: remote, sha} = await lget(K.file);
-        if (!remote && !lists[kind]) break;
+        if (!remote && !lists[kind]) { missing.push(K.file); break }
         const merged = lmerge(lists[kind], remote);
         if (!remote || lcanon(merged) !== lcanon(remote)) {
           const body = {message: `${kind}: edit from ${settings.device || 'device'}`, content: b64encUtf8(JSON.stringify(merged, null, 1))};
@@ -81,6 +82,7 @@ async function lsync() {
         break;
       }
     }
+    if (missing.length === 2) throw new Error(lcfg().token ? `Can't find your lists in ${lcfg().repo}/${lcfg().dir} — check the repo, the folder and that this key can read that repo` : `No key for ${lcfg().repo}. Paste your own key for that repo in Settings → My lists (the shared key can't read it)`);
     await lsyncPdfs();
     lui.err = ''; lui.lastSync = now();
   } catch (e) { lui.err = e.message || String(e); console.warn(e) }
