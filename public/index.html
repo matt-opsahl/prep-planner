@@ -102,6 +102,8 @@ details.lg>summary::-webkit-details-marker{display:none}details.lg>summary:befor
 .lgt{flex:1;font-weight:650}
 .chip.lpE{background:var(--badbg);color:var(--bad)}.chip.lpR{background:var(--warnbg);color:var(--warn)}.chip.lpA{background:#dde7f5;color:#2c4f86}
 @media (prefers-color-scheme:dark){.chip.lpA{background:#1e2a3d;color:#9db8e6}}
+.pdfv{display:flex;flex-direction:column;align-items:center;gap:10px;padding-bottom:30px}.pdfpage{background:#fff;box-shadow:0 1px 4px #0003;max-width:100%}
+#reader .rbody.pdfwrap{max-width:none;padding:12px}
 </style>
 </head>
 <body>
@@ -115,6 +117,7 @@ details.lg>summary::-webkit-details-marker{display:none}details.lg>summary:befor
 <div id="toast"></div>
 
 <script src="lists.js"></script>
+<script src="pdfview.js"></script>
 <script>
 'use strict';
 /* =====================================================================
@@ -315,6 +318,7 @@ async function openDoc(id){
   const actions=`<a class="btn sm" href="${url}" download="${esc(d.file.name)}">Save</a> <a class="btn sm" href="${url}" target="_blank" rel="noopener">Open in new tab</a>`;
   if(isImg) openReader(d.title,`<div class="rbody" style="text-align:center"><img src="${url}" style="max-width:100%"></div>`,actions);
   else if(isPdf&&!mobile) openReader(d.title,`<iframe src="${url}#view=FitH"></iframe>`,actions);
+  else if(isPdf) viewPdf(d.title,blob,actions);
   else { const a=document.createElement('a');a.href=url;a.target='_blank';a.rel='noopener';document.body.appendChild(a);a.click();a.remove() }
 }
 function openReader(title,html,actions){$('#rTitle').textContent=title;$('#rActions').innerHTML=actions||'';$('#rContent').innerHTML=html;$('#reader').classList.add('open');history.pushState({reader:1},'')}

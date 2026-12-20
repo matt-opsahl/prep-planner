@@ -25,7 +25,7 @@ function ltok() { const c = lcfg(); return (c && c.token) || settings.token || '
 function lgh(path, opts = {}, accept = 'application/vnd.github+json') {
   const c = lcfg();
   return fetch(`https://api.github.com/repos/${c.repo}/contents/${(c.dir + '/' + path).split('/').filter(Boolean).map(encodeURIComponent).join('/')}`,
-    {...opts, cache: 'no-store', headers: {Authorization: 'Bearer ' + ltok().trim(), Accept: accept, 'X-GitHub-Api-Version': '2022-11-28', ...(opts.headers || {})}});
+    {...opts, cache: 'no-store', signal: AbortSignal.timeout ? AbortSignal.timeout(45000) : undefined, headers: {Authorization: 'Bearer ' + ltok().trim(), Accept: accept, 'X-GitHub-Api-Version': '2022-11-28', ...(opts.headers || {})}});
 }
 async function lget(path) {
   const r = await lgh(path);
@@ -247,7 +247,7 @@ async function lopenPdf(key) {
   const f = lists.pdf?.files?.[key] || {}; const url = URL.createObjectURL(blob);
   const name = (f.title || 'list') + '.pdf';
   const actions = `<a class="btn sm" href="${url}" download="${esc(name)}">Save</a> <a class="btn sm" href="${url}" target="_blank" rel="noopener">Open in new tab</a>`;
-  if (/iPhone|iPad|Android/i.test(navigator.userAgent)) openReader(f.title || 'List', `<div class="rbody"><p>${esc(f.title || '')} · ${fmtBytes(f.size)} · ${f.items || ''} items</p><p><a class="btn pri" href="${url}" target="_blank" rel="noopener">Open PDF</a></p></div>`, actions);
+  if (/iPhone|iPad|Android/i.test(navigator.userAgent)) viewPdf(f.title || 'List', blob, actions);
   else openReader(f.title || 'List', `<iframe src="${url}"></iframe>`, actions);
 }
 function lmyTile() {
