@@ -58,7 +58,8 @@ const lcanon = d => JSON.stringify(d);
 function lschedule(ms = 2500) { clearTimeout(lTimer); lTimer = setTimeout(lsync, ms) }
 async function lsync() {
   if (!lcfg()) { await lautodetect(); if (!lcfg()) return }
-  if (!ltok() || !navigator.onLine) return;
+  if (!ltok()) { lui.err = 'No key — add it in Settings → My lists'; return }
+  if (!navigator.onLine) return;
   if (lui.syncing) { lui.again = true; return }
   lui.syncing = true;
   try {
@@ -82,8 +83,9 @@ async function lsync() {
     }
     await lsyncPdfs();
     lui.err = ''; lui.lastSync = now();
-  } catch (e) { lui.err = e.message; console.warn(e) }
-  finally { lui.syncing = false; if (lui.again) { lui.again = false; lschedule(500) } }
+  } catch (e) { lui.err = e.message || String(e); console.warn(e) }
+  finally { lui.syncing = false; if (lui.again) { lui.again = false; lschedule(500) }
+    if (['buy', 'todo', 'settings'].includes(ui.tab) && !document.querySelector('dialog[open]')) render() }
 }
 async function lsyncPdfs() {
   const {json: idx} = await lget('pdf/index.json');
@@ -202,7 +204,7 @@ function lheader(kind) {
 }
 function viewBuy() {
   if (!lcfg()) return lsetupCard();
-  const d = lists.purchase; if (!d) return `<h1>🛒 Purchase List</h1><div class="empty">${navigator.onLine ? 'Loading…' : 'Not on this device yet. Connect to the internet once.'}</div>`;
+  const d = lists.purchase; if (!d) return lempty('🛒 Purchase List');
   const stores = [...new Set([...(d.stores || []), ...d.entries.map(e => e.store)])];
   let html = lheader('purchase');
   for (const s of stores) {
@@ -220,7 +222,7 @@ function viewBuy() {
 }
 function viewTodo() {
   if (!lcfg()) return lsetupCard();
-  const d = lists.master; if (!d) return `<h1>📋 Master Checklist</h1><div class="empty">${navigator.onLine ? 'Loading…' : 'Not on this device yet. Connect to the internet once.'}</div>`;
+  const d = lists.master; if (!d) return lempty('📋 Master Checklist');
   let html = lheader('master');
   const acts = (d.actions || []).filter(lmatch);
   if (!lui.q || acts.length) html += lgroup('master', 'act', '⚡ Action Items — when it happens', '', acts, {_act: true});
@@ -260,6 +262,14 @@ function viewMyLists() {
   return `<div class="back" onclick="go('home')">‹ All collections</div><h1>🔒 My Lists</h1><p class="mute small">Only you see these. Edit them in the app and the PDFs rebuild themselves.</p>
   <div class="list">${r('purchase', 'buy')}${r('master', 'todo')}</div>`;
 }
+function lempty(title) {
+  const c = lcfg();
+  const msg = !navigator.onLine ? 'Not on this device yet. Connect to the internet once.'
+    : lui.err ? `Couldn't load the list: <b>${esc(lui.err)}</b><br><span class="tiny">Check Settings → My lists: repo <b>${esc(c.repo)}</b>, folder <b>${esc(c.dir)}</b>, and that the key has <b>Contents: Read and write</b> on that repo.</span>`
+    : lui.syncing ? 'Loading your list…' : 'Not loaded yet.';
+  return `<h1>${title}</h1><div class="card" style="text-align:center"><p>${msg}</p><div class="row" style="justify-content:center"><button class="btn pri" onclick="lretry()">Try again</button><button class="btn" onclick="go('settings')">Settings</button></div></div>`;
+}
+async function lretry() { lui.err = ''; lui.syncing = false; render(); toast('Loading your list…'); await lsync(); render(); if (lui.err) toast('Lists: ' + lui.err) }
 function lsetupCard() {
   return `<h1>My Lists</h1><div class="card"><p>Your purchase list and master checklist aren't set up on this device yet.</p><button class="btn pri" onclick="go('settings')">Set up in Settings</button></div>`;
 }

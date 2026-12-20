@@ -243,9 +243,9 @@ async function sync(){
       }
       state=merged;saveState();settings.lastSync=now();saveSettings();if(changedLocal)render();break;
     }
+    lsync();
     await uploadPending();
     await syncFiles();
-    await lsync();
     syncErr=false;setBadge('Up to date · '+ago(settings.lastSync));
   }catch(e){syncErr=true;syncMsg=e.message;setBadge('Sync problem — tap for details',true);console.warn(e)}
   finally{syncing=false;if(syncAgain){syncAgain=false;scheduleSync(500)}if(['settings','offline'].includes(ui.tab))render()}
@@ -323,7 +323,7 @@ window.addEventListener('popstate',()=>closeReader());
 
 /* ---------- views ---------- */
 const TABS=[['home','Library'],['buy','Buy'],['todo','Checklist'],['offline','Offline'],['server','Homelab'],['sources','Sources'],['settings','Settings']];
-function go(t,coll){ui.tab=t;ui.coll=coll||null;location.hash=t+(coll?'/'+encodeURIComponent(coll):'');render();window.scrollTo(0,0)}
+function go(t,coll){if((t==='buy'||t==='todo')&&!lui.syncing&&now()-lui.lastSync>30000)lschedule(100);ui.tab=t;ui.coll=coll||null;location.hash=t+(coll?'/'+encodeURIComponent(coll):'');render();window.scrollTo(0,0)}
 function render(){
   $('#nav').innerHTML=TABS.map(([k,l])=>`<button class="${ui.tab===k?'on':''}" onclick="go('${k}')">${l}</button>`).join('');
   const v={buy:viewBuy,todo:viewTodo,home:viewHome,offline:viewOffline,server:viewServer,sources:viewSources,settings:viewSettings}[ui.tab]||viewHome;
@@ -550,6 +550,7 @@ setInterval(()=>{if(document.visibilityState==='visible')sync()},5*60*1000);
   await refreshLocal();render();showEstimate();
   setBadge(settings.token?'Saved on this device':'Offline library · add key to sync',false);
   scheduleSync(300);
+  lschedule(600);
   if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
 })();
 </script>
