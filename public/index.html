@@ -88,6 +88,20 @@ dialog form{padding:16px;overflow:auto;max-height:90vh}
 #reader iframe{flex:1;border:0;width:100%;background:#fff}
 #reader .rbody{flex:1;overflow:auto;padding:16px;max-width:760px;margin:0 auto;width:100%}
 .hl{background:#f6e27a66;border-radius:3px}
+.li{display:flex;align-items:center;gap:12px;padding:11px 12px;border-top:1px solid var(--line)}.li:first-child{border-top:0}
+.li.done .lt b{text-decoration:line-through;color:var(--mute)}
+.lbox{position:relative;width:30px;height:30px;flex:none;cursor:pointer}.lbox input{opacity:0;width:0;height:0;position:absolute}
+.lbox span{position:absolute;inset:0;border:2px solid var(--line);border-radius:8px;background:var(--card);transition:.12s}
+.lbox input:checked+span{background:var(--acc);border-color:var(--acc)}
+.lbox input:checked+span:after{content:"";position:absolute;left:9px;top:4px;width:7px;height:14px;border:solid var(--acc-ink);border-width:0 3px 3px 0;transform:rotate(45deg)}
+.lt{flex:1;min-width:0;cursor:pointer}.lt b{display:block;font-weight:550;line-height:1.3;overflow-wrap:anywhere}
+.ls{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12.5px;color:var(--mute);margin-top:3px}
+.la{font-size:13px;font-weight:650;color:var(--mute);margin:10px 2px 6px;text-transform:uppercase;letter-spacing:.04em}
+details.lg{margin-bottom:10px}details.lg>summary{list-style:none;display:flex;align-items:center;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:13px 14px;cursor:pointer;box-shadow:var(--shadow);margin-bottom:8px}
+details.lg>summary::-webkit-details-marker{display:none}details.lg>summary:before{content:"›";font-size:20px;line-height:1;color:var(--mute);transition:.15s}details.lg[open]>summary:before{transform:rotate(90deg)}
+.lgt{flex:1;font-weight:650}
+.chip.lpE{background:var(--badbg);color:var(--bad)}.chip.lpR{background:var(--warnbg);color:var(--warn)}.chip.lpA{background:#dde7f5;color:#2c4f86}
+@media (prefers-color-scheme:dark){.chip.lpA{background:#1e2a3d;color:#9db8e6}}
 </style>
 </head>
 <body>
@@ -100,6 +114,7 @@ dialog form{padding:16px;overflow:auto;max-height:90vh}
 <dialog id="dlg"><form method="dialog" id="dlgForm"></form></dialog>
 <div id="toast"></div>
 
+<script src="lists.js"></script>
 <script>
 'use strict';
 /* =====================================================================
@@ -230,6 +245,7 @@ async function sync(){
     }
     await uploadPending();
     await syncFiles();
+    await lsync();
     syncErr=false;setBadge('Up to date · '+ago(settings.lastSync));
   }catch(e){syncErr=true;syncMsg=e.message;setBadge('Sync problem — tap for details',true);console.warn(e)}
   finally{syncing=false;if(syncAgain){syncAgain=false;scheduleSync(500)}if(['settings','offline'].includes(ui.tab))render()}
@@ -266,7 +282,7 @@ async function syncFiles(){
   // remove anything no longer wanted (unselected, replaced by a newer version, or deleted)
   const keepPaths=new Set(docs.filter(keepsDoc).map(d=>d.file.path));
   for(const d of libItems().filter(i=>i.type==='doc'&&i.file&&!i.file.uploaded)) keepPaths.add(d.file.path);
-  for(const k of [...localFiles]) if(!keepPaths.has(k)){await fileDel(k);localFiles.delete(k)}
+  for(const k of [...localFiles]) if(!keepPaths.has(k)&&!String(k).startsWith('mylist:')){await fileDel(k);localFiles.delete(k)}
   if(!settings.chosen){ui.dl=null;return}
   if(!want.length){ui.dl=null;return}
   if(!settings.token||!navigator.onLine)return;
@@ -306,11 +322,11 @@ function closeReader(){if($('#reader').classList.contains('open')){$('#reader').
 window.addEventListener('popstate',()=>closeReader());
 
 /* ---------- views ---------- */
-const TABS=[['home','Library'],['offline','Offline'],['server','Homelab'],['sources','Sources'],['settings','Settings']];
+const TABS=[['home','Library'],['buy','Buy'],['todo','Checklist'],['offline','Offline'],['server','Homelab'],['sources','Sources'],['settings','Settings']];
 function go(t,coll){ui.tab=t;ui.coll=coll||null;location.hash=t+(coll?'/'+encodeURIComponent(coll):'');render();window.scrollTo(0,0)}
 function render(){
   $('#nav').innerHTML=TABS.map(([k,l])=>`<button class="${ui.tab===k?'on':''}" onclick="go('${k}')">${l}</button>`).join('');
-  const v={home:viewHome,offline:viewOffline,server:viewServer,sources:viewSources,settings:viewSettings}[ui.tab]||viewHome;
+  const v={buy:viewBuy,todo:viewTodo,home:viewHome,offline:viewOffline,server:viewServer,sources:viewSources,settings:viewSettings}[ui.tab]||viewHome;
   $('#main').innerHTML=v(); if(ui.tab==='offline'||ui.tab==='settings')showEstimate();
 }
 const _unused=0;const SEARCH_SVG='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>';
@@ -320,6 +336,7 @@ function hl(s,q){let out=esc(s);for(const w of q.split(/\s+/).filter(x=>x.length
 
 function viewHome(){
   if(!settings.chosen && libItems().some(i=>i.type==='doc')) return viewChooser();
+  if(ui.coll==='My Lists') return viewMyLists();
   if(ui.coll) return viewCollection(ui.coll);
   const items=libItems();
   if(ui.q.trim()){
@@ -330,7 +347,7 @@ function viewHome(){
   const fresh=items.filter(isNew).sort((a,b)=>b.fileUpdatedAt-a.fileUpdatedAt).slice(0,6);
   const total=items.filter(i=>i.type==='doc').length, saved=items.filter(onDevice).length;
   return `${searchBox()}
-  <div class="tiles">${COLLECTIONS.filter(c=>by[c[0]]?.length||c[0]==='Our Uploads').map(([name,ic,desc])=>{const arr=by[name]||[];const docs=arr.filter(i=>i.type==='doc');const on=docs.filter(onDevice).length;
+  <div class="tiles">${lmyTile()}${COLLECTIONS.filter(c=>by[c[0]]?.length||c[0]==='Our Uploads').map(([name,ic,desc])=>{const arr=by[name]||[];const docs=arr.filter(i=>i.type==='doc');const on=docs.filter(onDevice).length;
     return`<div class="tile" onclick="go('home','${esc(name)}')"><div class="ic">${ic}</div><b>${esc(name)}</b><div class="tiny mute">${esc(desc)}</div><div class="meta">${arr.length} item${arr.length===1?'':'s'}${docs.length?` · ${on===docs.length?'✓ all offline':on+' offline'}`:''}</div></div>`}).join('')}
   ${Object.keys(by).filter(k=>!COLL_ICON[k]).map(name=>`<div class="tile" onclick="go('home','${esc(name)}')"><div class="ic">📚</div><b>${esc(name)}</b><div class="meta">${by[name].length} items</div></div>`).join('')}</div>
   ${fresh.length?`<h2>New &amp; updated</h2><div class="list">${fresh.map(i=>row(i)).join('')}</div>`:''}
@@ -492,6 +509,7 @@ function viewSettings(){
   <label class="f"><span>This device's name</span><input id="sDev" value="${esc(settings.device)}" placeholder="e.g. Matt iPhone"></label>
   ${ps.length?`<label class="f"><span>Who uses this device</span><select id="sMe"><option value="">—</option>${ps.map(p=>`<option value="${p.id}" ${settings.me===p.id?'selected':''}>${esc(p.name)}</option>`).join('')}</select></label>`:`<label class="f"><span>Your name</span><input id="sName" placeholder="Shown on things you add"></label>`}
   <div class="row"><button class="btn pri" onclick="saveSync()">Save &amp; sync now</button><span class="small" style="${syncErr?'color:var(--bad)':''}">${syncErr?esc(syncMsg):'Last sync '+ago(settings.lastSync)}</span></div></div>
+  ${lsettingsCard()}
   <div class="card"><h3>Storage</h3><div id="storeBox">${storageCard()}</div></div>
   <div class="card"><h3>More</h3><p class="small"><a href="planner.html">Old planner (kits, plans, inventory)</a> — hidden for now; its data is still kept and synced.</p>
   <p class="small mute">Library data on this device: ${libItems().length} items. <a href="#" onclick="event.preventDefault();if(confirm('Remove all Prep Library data from THIS device? The shared library in GitHub is not touched.')){localStorage.removeItem(LS_STATE);indexedDB.deleteDatabase('prep-files');location.reload()}">Clear this device</a></p></div>`;

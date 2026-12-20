@@ -1,0 +1,281 @@
+'use strict';
+/* =====================================================================
+   My Lists — each person's private Purchase List + Master Checklist.
+   The lists live as JSON in a repo folder the person sets in Settings:
+     • their own private repo + their own key (only they can read it), or
+     • a folder in the shared data repo (hidden in the app only).
+   Edits merge per item (newest wins). A GitHub Action in that repo
+   rebuilds the PDFs into <folder>/pdf/, and the app keeps them offline.
+   ===================================================================== */
+
+const LS_LISTS = 'prep.lists';
+const LKINDS = {
+  purchase: {file: 'purchase.json', pdf: 'purchase', title: 'Purchase List', icon: '🛒'},
+  master: {file: 'master.json', pdf: 'master', title: 'Master Checklist', icon: '📋'},
+};
+const L_PRI = {E: 'Essential', R: 'Recommended', A: 'Advanced'};
+const L_KITS = ['Plans & Skills', 'Documents & Money', 'Home (Bug-In)', 'Bug-Out Bag (72-Hour)', 'Get-Home Bag', 'Every Day Carry (EDC)', 'Vehicle Kit', 'Pets', 'Evacuation', 'Power Outage', 'Digital Disruption', 'Nuclear & Radiological', 'Maintenance'];
+let lists = (() => { try { return JSON.parse(localStorage.getItem(LS_LISTS)) } catch (e) { return null } })() || {purchase: null, master: null, pdf: null, pdfSha: {}};
+const lui = {q: '', hide: false, open: {}, lastSync: 0, err: '', syncing: false, again: false};
+let lTimer = null;
+
+function saveLists() { try { localStorage.setItem(LS_LISTS, JSON.stringify(lists)) } catch (e) { toast('Could not save the list on this device: ' + e.message) } }
+function lcfg() { const c = settings.lists; return c && c.repo && c.dir ? c : null }
+function ltok() { const c = lcfg(); return (c && c.token) || settings.token || '' }
+function lgh(path, opts = {}, accept = 'application/vnd.github+json') {
+  const c = lcfg();
+  return fetch(`https://api.github.com/repos/${c.repo}/contents/${(c.dir + '/' + path).split('/').filter(Boolean).map(encodeURIComponent).join('/')}`,
+    {...opts, cache: 'no-store', headers: {Authorization: 'Bearer ' + ltok().trim(), Accept: accept, 'X-GitHub-Api-Version': '2022-11-28', ...(opts.headers || {})}});
+}
+async function lget(path) {
+  const r = await lgh(path);
+  if (r.status === 404) return {json: null, sha: null};
+  if (!r.ok) throw new Error(await errText(r));
+  const j = await r.json();
+  let text;
+  if (j.content && j.encoding === 'base64') text = b64decUtf8(j.content);
+  else { const rr = await lgh(path, {}, 'application/vnd.github.raw+json'); if (!rr.ok) throw new Error(await errText(rr)); text = await rr.text() }
+  return {json: JSON.parse(text), sha: j.sha};
+}
+
+/* ---- merge: per entry, newest updatedAt wins; deletes are tombstones ---- */
+function lmerge(a, b) {
+  if (!a) return b; if (!b) return a;
+  const out = {...b, ...a, deleted: {...(b.deleted || {})}};
+  for (const [id, t] of Object.entries(a.deleted || {})) out.deleted[id] = Math.max(out.deleted[id] || 0, t);
+  for (const key of ['entries', 'actions']) {
+    if (!a[key] && !b[key]) continue;
+    const m = new Map();
+    for (const src of [b[key] || [], a[key] || []]) for (const x of src) { const cur = m.get(x.id); if (!cur || (x.updatedAt || 0) > (cur.updatedAt || 0)) m.set(x.id, x) }
+    out[key] = [...m.values()].filter(x => !(out.deleted[x.id] >= (x.updatedAt || 0))).sort((x, y) => (x.ord || 0) - (y.ord || 0));
+  }
+  if (a.stores || b.stores) { const s = [...(b.stores || [])]; for (const x of a.stores || []) if (!s.includes(x)) s.push(x); out.stores = s }
+  if (b.sources) out.sources = b.sources;
+  return out;
+}
+const lcanon = d => JSON.stringify(d);
+
+function lschedule(ms = 2500) { clearTimeout(lTimer); lTimer = setTimeout(lsync, ms) }
+async function lsync() {
+  if (!lcfg()) { await lautodetect(); if (!lcfg()) return }
+  if (!ltok() || !navigator.onLine) return;
+  if (lui.syncing) { lui.again = true; return }
+  lui.syncing = true;
+  try {
+    for (const [kind, K] of Object.entries(LKINDS)) {
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const {json: remote, sha} = await lget(K.file);
+        if (!remote && !lists[kind]) break;
+        const merged = lmerge(lists[kind], remote);
+        if (!remote || lcanon(merged) !== lcanon(remote)) {
+          const body = {message: `${kind}: edit from ${settings.device || 'device'}`, content: b64encUtf8(JSON.stringify(merged, null, 1))};
+          if (sha) body.sha = sha;
+          const w = await lgh(K.file, {method: 'PUT', body: JSON.stringify(body)});
+          if (w.status === 409 || w.status === 422) continue;
+          if (!w.ok) throw new Error(await errText(w));
+        }
+        const changed = lcanon(merged) !== lcanon(lists[kind]);
+        lists[kind] = merged; saveLists();
+        if (changed && ['buy', 'todo'].includes(ui.tab) && !document.querySelector('dialog[open]')) render();
+        break;
+      }
+    }
+    await lsyncPdfs();
+    lui.err = ''; lui.lastSync = now();
+  } catch (e) { lui.err = e.message; console.warn(e) }
+  finally { lui.syncing = false; if (lui.again) { lui.again = false; lschedule(500) } }
+}
+async function lsyncPdfs() {
+  const {json: idx} = await lget('pdf/index.json');
+  if (!idx) return;
+  const was = JSON.stringify(lists.pdf); lists.pdf = idx; saveLists();
+  if (was !== JSON.stringify(idx) && ['buy', 'todo', 'home'].includes(ui.tab) && !document.querySelector('dialog[open]')) render();
+  for (const [key, f] of Object.entries(idx.files || {})) {
+    if (lists.pdfSha[key] === f.sha && localFiles.has('mylist:' + key)) continue;
+    const r = await lgh('pdf/' + f.path, {}, 'application/vnd.github.raw+json');
+    if (!r.ok) continue;
+    await filePut('mylist:' + key, new Blob([await r.arrayBuffer()], {type: 'application/pdf'}));
+    localFiles.add('mylist:' + key); lists.pdfSha[key] = f.sha; saveLists();
+  }
+}
+/* the buddy's lists live in the shared repo under lists/<person id>: find them by themselves */
+async function lautodetect() {
+  if (lcfg() || settings.listsAsked || !settings.token || !me() || !navigator.onLine) return;
+  try {
+    const r = await gh(`lists/${me()}/purchase.json`);
+    if (r.ok) { settings.lists = {repo: settings.repo, token: '', dir: 'lists/' + me(), shared: true}; saveSettings() }
+  } catch (e) {}
+}
+
+/* ---- editing ---- */
+function lfind(kind, id) { const d = lists[kind]; return (d.entries || []).find(x => x.id === id) || (d.actions || []).find(x => x.id === id) }
+function ltouch(x) { x.updatedAt = now(); saveLists(); lschedule() }
+function ltoggle(kind, id, el) {
+  const x = lfind(kind, id); if (!x) return;
+  x.done = !x.done; ltouch(x);
+  const row = el.closest('.li'); if (row) row.classList.toggle('done', x.done);
+  if (lui.hide && x.done && row) row.style.display = 'none';
+  const pr = document.getElementById('lProg'); if (pr) pr.innerHTML = lprogress(kind);
+}
+function lnextOrd(d, after) {
+  const all = [...(d.entries || []), ...(d.actions || [])].map(x => x.ord || 0);
+  if (after == null) return Math.max(0, ...all) + 1;
+  const bigger = all.filter(o => o > after).sort((a, b) => a - b)[0];
+  return bigger == null ? after + 1 : (after + bigger) / 2;
+}
+function ledit(kind, id, preset = {}) {
+  const d = lists[kind]; const isNew = !id; const isAct = preset._act || (id && (d.actions || []).some(x => x.id === id));
+  const x = id ? lfind(kind, id) : {...preset};
+  const pri = [['', '—'], ['E', 'Essential'], ['R', 'Recommended'], ['A', 'Advanced']];
+  let fields;
+  if (kind === 'purchase') {
+    const stores = [...new Set([...(d.stores || []), ...d.entries.map(e => e.store)])];
+    fields = [{k: 'title', label: 'Item'}, {k: 'qty', label: 'How many'}, {k: 'store', label: 'Store', type: 'select', options: stores, def: stores[0]},
+      {k: 'aisle', label: 'Aisle / section (optional)', ph: 'e.g. Canned Meat'}, {k: 'kit', label: 'For which kit (blank = home stockpile)', ph: 'e.g. Bug-Out Bag'},
+      {k: 'pri', label: 'Priority', type: 'select', options: pri}];
+  } else if (isAct) {
+    fields = [{k: 'when', label: 'When'}, {k: 'action', label: 'Action'}, {k: 'notes', label: 'Notes'}];
+  } else {
+    const kits = [...new Set([...L_KITS, ...d.entries.map(e => e.kit)])];
+    fields = [{k: 'title', label: 'Item'}, {k: 'qty', label: 'Qty / spec'}, {k: 'kit', label: 'Section', type: 'select', options: kits, def: kits[0]},
+      {k: 'cat', label: 'Category'}, {k: 'pri', label: 'Priority', type: 'select', options: pri}, {k: 'src', label: 'Source codes (optional)'}];
+  }
+  // 'item' clashes with form.elements.item(), so the name field is called 'title' in the dialog
+  form(isNew ? 'Add item' : 'Edit item', fields, {...x, title: x.item}, v => {
+    if ('title' in v) { v.item = v.title; delete v.title }
+    if (!(v.item || v.action)) { toast('Give it a name'); return false }
+    if (isNew) {
+      const n = {id: (kind === 'purchase' ? 'p' : isAct ? 'a' : 'm') + uid(), ord: lnextOrd(d, preset._after), done: false, ...v};
+      delete n._act; delete n._after;
+      (isAct ? (d.actions ??= []) : d.entries).push(n); ltouch(n);
+    } else { Object.assign(x, v); ltouch(x) }
+    render();
+  });
+  if (!isNew) {
+    const ok = document.getElementById('dlgOk');
+    ok.insertAdjacentHTML('beforebegin', `<button class="btn danger" type="button" onclick="ldelete('${kind}','${id}')" style="margin-right:auto">Delete</button>`);
+  }
+}
+function ldelete(kind, id) {
+  const x = lfind(kind, id); if (!x || !confirm(`Delete "${x.item || x.action}"?`)) return;
+  const d = lists[kind]; const t = now();
+  (d.deleted ??= {})[id] = t; d.entries = d.entries.filter(e => e.id !== id); if (d.actions) d.actions = d.actions.filter(e => e.id !== id);
+  saveLists(); lschedule(); closeDlg(); render();
+}
+function luncheckAll(kind) {
+  if (!confirm('Uncheck everything on this list? (Start a new shopping trip)')) return;
+  const d = lists[kind]; for (const x of [...d.entries, ...(d.actions || [])]) if (x.done) { x.done = false; x.updatedAt = now() }
+  saveLists(); lschedule(500); render();
+}
+
+/* ---- views ---- */
+function lprogress(kind) {
+  const d = lists[kind]; const all = [...d.entries, ...(kind === 'master' ? d.actions || [] : [])];
+  const done = all.filter(x => x.done).length;
+  return `<div class="spread small"><b>${done} of ${all.length} ${kind === 'purchase' ? 'bought' : 'done'}</b><span class="mute">${all.length ? Math.round(done / all.length * 100) : 0}%</span></div><div class="bar" style="margin-top:6px"><i style="width:${all.length ? done / all.length * 100 : 0}%"></i></div>`;
+}
+function lmatch(x) { const q = lui.q.trim().toLowerCase(); if (!q) return true; const h = [x.item, x.action, x.qty, x.kit, x.store, x.aisle, x.cat, x.when, x.notes].join(' ').toLowerCase(); return q.split(/\s+/).every(w => h.includes(w)) }
+function lrow(kind, x) {
+  const name = x.item || x.action; const meta = [x.qty, x.notes].filter(Boolean).join(' · ');
+  const chips = [x.kit && kind === 'purchase' ? `<span class="chip">${esc(x.kit)}</span>` : '', x.pri ? `<span class="chip lp${x.pri}">${L_PRI[x.pri]}</span>` : ''].join('');
+  const hidden = lui.hide && x.done ? ' style="display:none"' : '';
+  return `<div class="li ${x.done ? 'done' : ''}"${hidden}><label class="lbox"><input type="checkbox" ${x.done ? 'checked' : ''} onchange="ltoggle('${kind}','${x.id}',this)"><span></span></label>
+  <div class="lt" onclick="ledit('${kind}','${x.id}')"><b>${esc(name)}</b>${meta || chips ? `<div class="ls">${meta ? `<span>${esc(meta)}</span>` : ''}${chips}</div>` : ''}</div></div>`;
+}
+function lgroup(kind, key, title, sub, rows, addPreset) {
+  const open = lui.q ? true : lui.open[key] ?? false;
+  const done = rows.filter(r => r.done).length;
+  return `<details class="lg" ${open ? 'open' : ''} ontoggle="lui.open['${esc(key)}']=this.open"><summary><span class="lgt">${esc(title)}</span><span class="chip">${done}/${rows.length}</span></summary>
+  ${sub || ''}<div class="list">${rows.map(r => lrow(kind, r)).join('') || '<div class="empty small">Nothing here.</div>'}</div>
+  <button class="btn sm ghost" style="margin:6px 0 4px" onclick='ledit("${kind}",null,${JSON.stringify(addPreset).replace(/'/g, '&#39;')})'>+ Add item</button></details>`;
+}
+function lheader(kind) {
+  const K = LKINDS[kind]; const f = lists.pdf?.files?.[K.pdf];
+  return `<div class="spread"><h1>${K.icon} ${K.title}</h1><div class="row">
+   ${f ? `<button class="btn sm" onclick="lopenPdf('${K.pdf}')">PDF</button>` : ''}
+   <button class="btn sm" onclick="luncheckAll('${kind}')">Uncheck all</button></div></div>
+  <div class="card" id="lProg">${lprogress(kind)}</div>
+  <div class="row" style="margin:0 0 10px"><div class="search" style="flex:1;margin:0"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="lq" type="search" placeholder="Search this list…" value="${esc(lui.q)}" oninput="lui.q=this.value;clearTimeout(window._lqt);window._lqt=setTimeout(()=>{render();const e=document.getElementById('lq');e.focus();e.setSelectionRange(e.value.length,e.value.length)},200)"></div>
+   <label class="row small"><span class="mute">Hide checked</span><span class="switch"><input type="checkbox" ${lui.hide ? 'checked' : ''} onchange="lui.hide=this.checked;render()"><span></span></span></label></div>
+  ${lui.err ? `<p class="chip bad" style="white-space:normal">Sync problem: ${esc(lui.err)}</p>` : ''}
+  ${f ? `<p class="tiny mute">PDF rebuilt ${ago(f.builtAt)} · edits here update it within a few minutes</p>` : ''}`;
+}
+function viewBuy() {
+  if (!lcfg()) return lsetupCard();
+  const d = lists.purchase; if (!d) return `<h1>🛒 Purchase List</h1><div class="empty">${navigator.onLine ? 'Loading…' : 'Not on this device yet. Connect to the internet once.'}</div>`;
+  const stores = [...new Set([...(d.stores || []), ...d.entries.map(e => e.store)])];
+  let html = lheader('purchase');
+  for (const s of stores) {
+    const rows = d.entries.filter(x => x.store === s && lmatch(x)); if (lui.q && !rows.length) continue;
+    const aisles = [...new Set(rows.map(r => r.aisle || ''))];
+    if (aisles.length > 1 || aisles[0]) {
+      const body = aisles.map(a => { const rs = rows.filter(r => (r.aisle || '') === a); return `${a ? `<div class="la">${esc(a)}</div>` : ''}<div class="list" style="margin-bottom:8px">${rs.map(r => lrow('purchase', r)).join('')}</div>` }).join('');
+      const done = rows.filter(r => r.done).length; const open = lui.q ? true : lui.open['s:' + s] ?? false;
+      html += `<details class="lg" ${open ? 'open' : ''} ontoggle="lui.open['s:${esc(s)}']=this.open"><summary><span class="lgt">${esc(s)}</span><span class="chip">${done}/${rows.length}</span></summary>${body}
+      <button class="btn sm ghost" style="margin:0 0 4px" onclick='ledit("purchase",null,${JSON.stringify({store: s}).replace(/'/g, '&#39;')})'>+ Add item</button></details>`;
+    } else html += lgroup('purchase', 's:' + s, s, '', rows, {store: s});
+  }
+  html += `<button class="btn" style="margin-top:8px" onclick="ledit('purchase',null,{})">+ Add item</button>`;
+  return html;
+}
+function viewTodo() {
+  if (!lcfg()) return lsetupCard();
+  const d = lists.master; if (!d) return `<h1>📋 Master Checklist</h1><div class="empty">${navigator.onLine ? 'Loading…' : 'Not on this device yet. Connect to the internet once.'}</div>`;
+  let html = lheader('master');
+  const acts = (d.actions || []).filter(lmatch);
+  if (!lui.q || acts.length) html += lgroup('master', 'act', '⚡ Action Items — when it happens', '', acts, {_act: true});
+  const kits = [...new Set([...L_KITS.filter(k => d.entries.some(e => e.kit === k)), ...d.entries.map(e => e.kit)])];
+  for (const k of kits) {
+    const rows = d.entries.filter(x => x.kit === k && lmatch(x)); if (lui.q && !rows.length) continue;
+    const cats = [...new Set(rows.map(r => r.cat))];
+    const body = cats.map(c => { const rs = rows.filter(r => r.cat === c); return `<div class="la">${esc(c)}</div><div class="list" style="margin-bottom:8px">${rs.map(r => lrow('master', r)).join('')}</div>` }).join('');
+    const done = rows.filter(r => r.done).length; const open = lui.q ? true : lui.open['k:' + k] ?? false;
+    html += `<details class="lg" ${open ? 'open' : ''} ontoggle="lui.open['k:${esc(k)}']=this.open"><summary><span class="lgt">${esc(k)}</span><span class="chip">${done}/${rows.length}</span></summary>${body}
+    <button class="btn sm ghost" style="margin:0 0 4px" onclick='ledit("master",null,${JSON.stringify({kit: k, cat: cats[cats.length - 1] || ''}).replace(/'/g, '&#39;')})'>+ Add item</button></details>`;
+  }
+  return html;
+}
+async function lopenPdf(key) {
+  let blob = await fileGet('mylist:' + key).catch(() => null);
+  if (!blob) {
+    if (!navigator.onLine) { toast('Not saved on this device yet'); return }
+    toast('Downloading…'); try { await lsyncPdfs() } catch (e) { toast(e.message); return }
+    blob = await fileGet('mylist:' + key).catch(() => null); if (!blob) { toast('The PDF is not built yet — try again in a few minutes'); return }
+  }
+  const f = lists.pdf?.files?.[key] || {}; const url = URL.createObjectURL(blob);
+  const name = (f.title || 'list') + '.pdf';
+  const actions = `<a class="btn sm" href="${url}" download="${esc(name)}">Save</a> <a class="btn sm" href="${url}" target="_blank" rel="noopener">Open in new tab</a>`;
+  if (/iPhone|iPad|Android/i.test(navigator.userAgent)) openReader(f.title || 'List', `<div class="rbody"><p>${esc(f.title || '')} · ${fmtBytes(f.size)} · ${f.items || ''} items</p><p><a class="btn pri" href="${url}" target="_blank" rel="noopener">Open PDF</a></p></div>`, actions);
+  else openReader(f.title || 'List', `<iframe src="${url}"></iframe>`, actions);
+}
+function lmyTile() {
+  if (!lcfg()) return '';
+  const f = lists.pdf?.files || {};
+  return `<div class="tile" onclick="go('home','My Lists')"><div class="ic">🔒</div><b>My Lists</b><div class="tiny mute">Your purchase list and master checklist — only you see these</div><div class="meta">${Object.keys(f).length} PDFs · ${['purchase', 'master'].every(k => localFiles.has('mylist:' + k)) ? '✓ all offline' : 'syncing'}</div></div>`;
+}
+function viewMyLists() {
+  const f = lists.pdf?.files || {};
+  const r = (key, tab) => { const x = f[key]; const K = Object.values(LKINDS).find(k => k.pdf === key);
+    return `<div class="it"><div class="doc ${localFiles.has('mylist:' + key) ? '' : 'off'}">PDF</div><div class="t" onclick="lopenPdf('${key}')"><b>${K.title}</b><div class="s">${x ? `${fmtBytes(x.size)} · ${x.items} items · rebuilt ${ago(x.builtAt)}` : 'not built yet'}${localFiles.has('mylist:' + key) ? ' · ✓ on this device' : ''}</div></div><button class="btn sm" onclick="go('${tab}')">Edit list</button></div>` };
+  return `<div class="back" onclick="go('home')">‹ All collections</div><h1>🔒 My Lists</h1><p class="mute small">Only you see these. Edit them in the app and the PDFs rebuild themselves.</p>
+  <div class="list">${r('purchase', 'buy')}${r('master', 'todo')}</div>`;
+}
+function lsetupCard() {
+  return `<h1>My Lists</h1><div class="card"><p>Your purchase list and master checklist aren't set up on this device yet.</p><button class="btn pri" onclick="go('settings')">Set up in Settings</button></div>`;
+}
+function lsettingsCard() {
+  const c = settings.lists || {};
+  return `<div class="card"><h3>🔒 My lists</h3><p class="small mute">Where your purchase list and master checklist are kept. Use a private repo with your own key so nobody else can read them. ${c.shared ? '<b>Now: a folder in the shared repo (hidden in the app only).</b>' : c.repo ? '<b>Now: your private repo.</b>' : ''}</p>
+  <label class="f"><span>Private lists repo</span><input id="lRepo" value="${esc(c.repo || '')}" placeholder="e.g. matt-opsahl/prep-lists-matt"></label>
+  <label class="f"><span>Folder in that repo</span><input id="lDir" value="${esc(c.dir || 'lists')}"></label>
+  <label class="f"><span>Your own key for that repo (blank = use the shared key)</span><input id="lTok" type="password" value="${esc(c.token || '')}" autocomplete="off"></label>
+  <div class="row"><button class="btn pri" onclick="lsaveCfg()">Save &amp; sync lists</button>${c.repo ? `<button class="btn ghost" onclick="if(confirm('Stop using these lists on this device?')){settings.lists=null;settings.listsAsked=true;saveSettings();render()}">Disconnect</button>` : ''}
+  <span class="small ${lui.err ? '' : 'mute'}" style="${lui.err ? 'color:var(--bad)' : ''}">${lui.err ? esc(lui.err) : lui.lastSync ? 'Lists synced ' + ago(lui.lastSync) : ''}</span></div></div>`;
+}
+async function lsaveCfg() {
+  const repo = $('#lRepo').value.trim(), dir = $('#lDir').value.trim().replace(/^\/+|\/+$/g, ''), token = $('#lTok').value.trim();
+  if (!repo || !dir) { toast('Fill in the repo and folder'); return }
+  settings.lists = {repo, dir, token, shared: repo === settings.repo}; settings.listsAsked = true; saveSettings();
+  lists = {purchase: null, master: null, pdf: null, pdfSha: {}}; saveLists();
+  toast('Syncing your lists…'); await lsync(); render(); toast(lui.err ? 'Lists: ' + lui.err : 'Lists synced');
+}
