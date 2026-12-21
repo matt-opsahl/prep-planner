@@ -104,6 +104,7 @@ details.lg>summary::-webkit-details-marker{display:none}details.lg>summary:befor
 @media (prefers-color-scheme:dark){.chip.lpA{background:#1e2a3d;color:#9db8e6}}
 .pdfv{display:flex;flex-direction:column;align-items:center;gap:10px;padding-bottom:30px}.pdfpage{background:#fff;box-shadow:0 1px 4px #0003;max-width:100%}
 #reader .rbody.pdfwrap{max-width:none;padding:12px}
+#reader .rbody.txt{line-height:1.6}#reader .rbody.txt p{margin:.55em 0}#reader .rbody.txt h2{margin-top:1.4em}
 </style>
 </head>
 <body>
@@ -210,7 +211,10 @@ function put(item,opts={}){item.updatedAt=now();item.updatedBy=me();if(!item.cre
 const isLib=i=>!i.deleted&&(i.type==='doc'||i.type==='note'||i.type==='link');
 const libItems=()=>Object.values(state.items).filter(isLib);
 const collOf=i=>i.collection||(i.managed?null:CATMAP[i.category])||(i.type==='link'?'Links':'Our Uploads');
-const sizeOf=i=>i.type==='doc'?(i.file?.size||0):0;
+/* Text versions: a doc with d.text is kept offline as text; its original PDF only when it has pictures/forms (d.pdfOffline) or the person asks. */
+function wantsPdf(i){if(!i.text)return true;const m=(settings.pdfMode||{})[i.id];if(m==='keep')return true;if(m==='skip')return false;return !!i.pdfOffline}
+function docPaths(i){return [i.text?.path,wantsPdf(i)?i.file?.path:null].filter(Boolean)}
+const sizeOf=i=>i.type==='doc'?((i.text?.size||0)+(wantsPdf(i)?(i.file?.size||0):0)):0;
 const isNew=i=>i.type==='doc'&&i.fileUpdatedAt&&(now()-i.fileUpdatedAt)<14*864e5;
 function keepsDoc(d){const m=settings.docMode[d.id]; if(m==='keep')return true; if(m==='skip')return false; return settings.keepColl[collOf(d)]!==false}
 function sortItems(a){return a.sort((x,y)=>(x.type==='link')-(y.type==='link')||(x.title||'').localeCompare(y.title||''))}
@@ -262,7 +266,7 @@ async function idb(mode,fn){const d=await db();return new Promise((res,rej)=>{co
 const fileGet=k=>idb('readonly',s=>s.get(k)),filePut=(k,b)=>idb('readwrite',s=>s.put(b,k)),fileDel=k=>idb('readwrite',s=>s.delete(k)),fileKeys=()=>idb('readonly',s=>s.getAllKeys());
 let localFiles=new Set();
 async function refreshLocal(){try{localFiles=new Set(await fileKeys())}catch(e){localFiles=new Set()}}
-const onDevice=d=>d.type==='doc'&&localFiles.has(d.file?.path);
+const onDevice=d=>d.type==='doc'&&docPaths(d).length>0&&docPaths(d).every(p=>localFiles.has(p));
 function blobToB64(blob){return new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>res(String(fr.result).split(',')[1]);fr.onerror=()=>rej(fr.error);fr.readAsDataURL(blob)})}
 async function uploadPending(){
   for(const d of libItems().filter(i=>i.type==='doc'&&i.file&&!i.file.uploaded&&i.file.uploader===settings.device)){
@@ -271,6 +275,12 @@ async function uploadPending(){
     if(w.status!==422&&!w.ok)throw new Error('Upload failed for '+d.title+': '+await errText(w));
     const cur=state.items[d.id];put({...cur,file:{...cur.file,uploaded:true}},{quiet:true});
   }
+}
+async function downloadText(d){
+  const r=await gh(d.text.path,{},'application/vnd.github.raw+json');
+  if(!r.ok)throw new Error('Download failed for '+d.title+': '+await errText(r));
+  const blob=new Blob([await r.arrayBuffer()],{type:'text/markdown'});
+  await filePut(d.text.path,blob);localFiles.add(d.text.path);return blob;
 }
 async function downloadFile(d){
   const r=await gh(d.file.path,{},'application/vnd.github.raw+json');
@@ -281,34 +291,50 @@ async function downloadFile(d){
 async function syncFiles(){
   await refreshLocal();
   const docs=libItems().filter(i=>i.type==='doc'&&i.file?.uploaded);
-  const want=docs.filter(d=>keepsDoc(d)&&!localFiles.has(d.file.path));
+  const want=[];for(const d of docs.filter(keepsDoc))for(const p of docPaths(d))if(!localFiles.has(p))want.push({d,p,size:p===d.text?.path?d.text.size:(d.file.size||0)});
   // remove anything no longer wanted (unselected, replaced by a newer version, or deleted)
-  const keepPaths=new Set(docs.filter(keepsDoc).map(d=>d.file.path));
+  const keepPaths=new Set(docs.filter(keepsDoc).flatMap(docPaths));
   for(const d of libItems().filter(i=>i.type==='doc'&&i.file&&!i.file.uploaded)) keepPaths.add(d.file.path);
   for(const k of [...localFiles]) if(!keepPaths.has(k)&&!String(k).startsWith('mylist:')){await fileDel(k);localFiles.delete(k)}
   if(!settings.chosen){ui.dl=null;return}
   if(!want.length){ui.dl=null;return}
   if(!settings.token||!navigator.onLine)return;
-  const total=want.reduce((a,d)=>a+sizeOf(d),0);let done=0;ui.dl={total,done,count:want.length,i:0};
-  for(const d of want){
+  const total=want.reduce((a,w)=>a+w.size,0);let done=0;ui.dl={total,done,count:want.length,i:0};
+  for(const {d,p,size} of want){
     ui.dl.i++;ui.dl.name=d.title;setBadge(`Saving ${ui.dl.i}/${want.length} · ${fmtBytes(done)} of ${fmtBytes(total)}`);
     if(ui.tab==='offline')renderDl();
-    try{await downloadFile(d)}catch(e){console.warn(e);if(/quota|space/i.test(e.message+e.name)){toast('This device is out of space for the library');break}continue}
-    done+=sizeOf(d);ui.dl.done=done;
+    try{await (p===d.text?.path?downloadText(d):downloadFile(d))}catch(e){console.warn(e);if(/quota|space/i.test(e.message+e.name)){toast('This device is out of space for the library');break}continue}
+    done+=size;ui.dl.done=done;
   }
   ui.dl=null;showEstimate();render();
 }
 
 /* ---------- reading ---------- */
+async function openText(id){
+  const d=state.items[id];
+  let blob=await fileGet(d.text.path).catch(()=>null);
+  if(!blob){
+    if(!navigator.onLine||!settings.token){toast('Not saved on this device. Turn on its collection under Offline while you have internet.');return}
+    toast('Downloading…');try{blob=await downloadText(d)}catch(e){toast(e.message);return}
+    render();
+  }
+  const txt=await blob.text();
+  const hasPdf=localFiles.has(d.file.path);
+  const actions=`<button class="btn sm" onclick="tsize(-1)">A−</button><button class="btn sm" onclick="tsize(1)">A+</button><button class="btn sm" title="${hasPdf?'Original PDF':'Original PDF (needs internet)'}" onclick="state.items['${id}']._pdf=1;openDoc('${id}')">PDF${hasPdf?'':' ⇣'}</button>`;
+  openReader(d.title,`<div class="rbody md txt" style="font-size:${settings.textSize||17}px">${md(txt.replace(/^# .*\n+/,''))}</div>`,actions);
+}
+function tsize(n){settings.textSize=Math.max(13,Math.min(28,(settings.textSize||17)+n*2));saveSettings();const b=document.querySelector('#reader .txt');if(b)b.style.fontSize=settings.textSize+'px'}
 async function openDoc(id){
   const d=state.items[id];
   if(d.type==='link'){window.open(d.url,'_blank','noopener');return}
   if(d.type==='note'){openReader(d.title,`<div class="rbody md">${md(d.body||'')}</div>`,`<button class="btn sm" onclick="window.print()">Print</button>`);return}
+  if(d.text&&!d._pdf)return openText(id);
+  delete d._pdf;
   let blob=await fileGet(d.file.path).catch(()=>null);
   if(!blob){
     if(!navigator.onLine||!settings.token){toast('Not saved on this device. Turn on its collection under Offline while you have internet.');return}
     toast('Downloading…');try{blob=await downloadFile(d)}catch(e){toast(e.message);return}
-    if(!keepsDoc(d)){/* opened once: keep it until the next cleanup if its collection is off */ settings.docMode[d.id]='keep';saveSettings()}
+    if(!keepsDoc(d)&&!d.text){/* opened once: keep it until the next cleanup if its collection is off */ settings.docMode[d.id]='keep';saveSettings()}
     render();
   }
   const url=URL.createObjectURL(blob);
@@ -393,8 +419,9 @@ function itemMenu(id){
   const f=$('#dlgForm');
   f.innerHTML=`<h3>${esc(i.title)}</h3><p class="mute small">${esc([i.source,collOf(i),i.type==='doc'?fmtBytes(sizeOf(i)):''].filter(Boolean).join(' · '))}${i.notes?'<br>'+esc(i.notes):''}${i.sourceUrl?`<br><a href="${esc(i.sourceUrl)}" target="_blank" rel="noopener">Original source</a>`:''}</p>
   ${i.type==='doc'?`<label class="f"><span>On this device</span><select id="dm"><option value="auto" ${mode==='auto'?'selected':''}>Follow the collection (${settings.keepColl[collOf(i)]!==false?'keep':'skip'})</option><option value="keep" ${mode==='keep'?'selected':''}>Always keep</option><option value="skip" ${mode==='skip'?'selected':''}>Don't keep</option></select></label>`:''}
+  ${i.type==='doc'&&i.text?`<label class="f"><span>Original PDF (pictures &amp; layout)</span><select id="pm"><option value="auto" ${!(settings.pdfMode||{})[id]?'selected':''}>Default: ${i.pdfOffline?'keep it too':'text only'}</option><option value="keep" ${(settings.pdfMode||{})[id]==='keep'?'selected':''}>Keep the PDF too</option><option value="skip" ${(settings.pdfMode||{})[id]==='skip'?'selected':''}>Text only</option></select></label><p class="tiny mute">Text version ${fmtBytes(i.text.size)} · PDF ${fmtBytes(i.file.size)}</p>`:''}
   <div class="spread" style="margin-top:8px"><div class="row">${canEdit?`<button class="btn sm" type="button" onclick="closeDlg();${i.type==='note'?`editNote('${id}')`:i.type==='link'?`editLink('${id}')`:`editDoc('${id}')`}">Edit</button><button class="btn sm danger" type="button" onclick="closeDlg();delItem('${id}')">Delete</button>`:'<span class="tiny mute">From the shared source list</span>'}</div><div class="row"><button class="btn" value="cancel">Close</button>${i.type==='doc'?'<button class="btn pri" value="ok" id="dlgOk">Save</button>':''}</div></div>`;
-  f.onsubmit=e=>{if(e.submitter?.value!=='ok')return;const v=$('#dm').value;if(v==='auto')delete settings.docMode[id];else settings.docMode[id]=v;saveSettings();render();scheduleSync(300)};
+  f.onsubmit=e=>{if(e.submitter?.value!=='ok')return;const v=$('#dm').value;if(v==='auto')delete settings.docMode[id];else settings.docMode[id]=v;const pm=$('#pm');if(pm){settings.pdfMode??={};if(pm.value==='auto')delete settings.pdfMode[id];else settings.pdfMode[id]=pm.value}saveSettings();render();scheduleSync(300)};
   $('#dlg').showModal();
 }
 function setColl(name,on){settings.keepColl[name]=on;settings.chosen=true;saveSettings();render();if(on){askPersist();toast('Saving '+name+' to this device…')}scheduleSync(300)}
