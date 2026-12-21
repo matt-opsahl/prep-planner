@@ -107,6 +107,9 @@ details.lg>summary::-webkit-details-marker{display:none}details.lg>summary:befor
 #reader .rbody.txt{line-height:1.6}#reader .rbody.txt p{margin:.55em 0}#reader .rbody.txt h2{margin-top:1.4em}
 .li.part .lbox span{background:linear-gradient(135deg,var(--acc) 0 50%,var(--card) 50%);border-color:var(--acc)}
 body.locked{position:fixed;left:0;right:0;overflow:hidden}
+.tagin{border:1px solid var(--line);border-radius:9px;padding:6px;background:var(--card)}.tagrow{display:flex;flex-wrap:wrap;gap:6px}.tagrow:empty{display:none}
+.tag{display:inline-flex;align-items:center;gap:4px;background:var(--soft);color:var(--acc);border-radius:999px;padding:4px 4px 4px 10px;font-weight:600;font-size:14px}.tag button{border:0;background:none;color:inherit;font-size:18px;line-height:1;padding:0 6px;cursor:pointer}
+.tagin .tagtype{border:0;padding:8px 4px;background:none}.tagin .tagtype:focus{outline:none}.tagsugg{display:flex;flex-wrap:wrap;gap:6px}.tagsugg .chip{border:0;cursor:pointer;font-size:14px;padding:6px 10px}
 </style>
 </head>
 <body>
@@ -568,13 +571,34 @@ function form(title,fields,vals,onSave){
     if(fd.type==='textarea')inp=`<textarea name="${fd.k}" ${fd.rows?`rows="${fd.rows}"`:''}>${esc(v)}</textarea>`;
     else if(fd.type==='select')inp=`<select name="${fd.k}">${fd.options.map(o=>{const [ov,ol]=Array.isArray(o)?o:[o,o];return`<option value="${esc(ov)}" ${String(ov)===String(v)?'selected':''}>${esc(ol)}</option>`}).join('')}</select>`;
     else if(fd.type==='file')inp=`<input type="file" name="${fd.k}" ${fd.multiple?'multiple':''}>`;
+    else if(fd.type==='tags')inp=`<div class="tagin" data-sugg="${esc(JSON.stringify(fd.options||[]))}"><input type="hidden" name="${fd.k}" value="${esc(v)}"><div class="tagrow"></div><input class="tagtype" type="text" placeholder="${esc(fd.ph||'Type to add…')}" autocomplete="off" autocapitalize="words"><div class="tagsugg"></div></div>`;
     else inp=`<input name="${fd.k}" type="${fd.type||'text'}" value="${esc(v)}" placeholder="${esc(fd.ph||'')}">`;
     return`<label class="f"><span>${esc(fd.label)}</span>${inp}</label>`}).join('')+`<div class="row" style="justify-content:flex-end;margin-top:6px"><button class="btn" value="cancel">Cancel</button><button class="btn pri" value="ok" id="dlgOk">Save</button></div>`;
-  f.onsubmit=async e=>{if(e.submitter?.value!=='ok')return;e.preventDefault();const out={};for(const fd of fields){const el=f.elements[fd.k];out[fd.k]=fd.type==='file'?el.files:el.value.trim()}
+  f.querySelectorAll('.tagin').forEach(tagInput);
+  f.onsubmit=async e=>{if(e.submitter?.value!=='ok')return;e.preventDefault();f.querySelectorAll('.tagin').forEach(t=>t._commit&&t._commit());const out={};for(const fd of fields){const el=f.elements[fd.k];out[fd.k]=fd.type==='file'?el.files:el.value.trim()}
     const ok=$('#dlgOk');ok.disabled=true;try{const r=await onSave(out);if(r!==false)$('#dlg').close()}finally{ok.disabled=false}};
   $('#dlg').showModal();
 }
 function closeDlg(){$('#dlg').close()}
+/* Tag box: tap a suggestion or type and press return/comma; stored as "A + B" */
+function tagInput(box){
+  const hid=box.querySelector('input[type=hidden]'),row=box.querySelector('.tagrow'),inp=box.querySelector('.tagtype'),sg=box.querySelector('.tagsugg');
+  const all=JSON.parse(box.dataset.sugg||'[]');
+  let tags=(hid.value||'').split(' + ').map(s=>s.trim()).filter(Boolean);
+  const save=()=>{hid.value=tags.join(' + ')};
+  const draw=()=>{row.innerHTML=tags.map((t,i)=>`<span class="tag">#${esc(t)}<button type="button" aria-label="Remove" data-i="${i}">×</button></span>`).join('');
+    const q=inp.value.trim().replace(/^#/,'').toLowerCase();
+    const opts=all.filter(o=>!tags.includes(o)&&(!q||o.toLowerCase().includes(q))).slice(0,8);
+    const exact=all.some(o=>o.toLowerCase()===q);
+    sg.innerHTML=opts.map(o=>`<button type="button" class="chip" data-add="${esc(o)}">#${esc(o)}</button>`).join('')+(q&&!exact?`<button type="button" class="chip new" data-add="${esc(inp.value.trim().replace(/^#/,''))}">+ #${esc(inp.value.trim().replace(/^#/,''))}</button>`:'')};
+  const add=t=>{t=t.trim().replace(/^#/,'');if(!t)return;const hit=all.find(o=>o.toLowerCase()===t.toLowerCase());t=hit||t;if(!tags.includes(t))tags.push(t);inp.value='';save();draw()};
+  box._commit=()=>{if(inp.value.trim())add(inp.value)};
+  row.onclick=e=>{const b=e.target.closest('button[data-i]');if(b){tags.splice(+b.dataset.i,1);save();draw()}};
+  sg.onclick=e=>{const b=e.target.closest('button[data-add]');if(b){add(b.dataset.add);inp.focus()}};
+  inp.oninput=()=>{if(/[,]$/.test(inp.value))add(inp.value.replace(/,$/,''));else draw()};
+  inp.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();add(inp.value)}else if(e.key==='Backspace'&&!inp.value&&tags.length){tags.pop();save();draw()}};
+  draw();
+}
 function md(src){const lines=esc(src).split('\n');let out='',inList=false;
   const inline=s=>s.replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/\*(.+?)\*/g,'<i>$1</i>').replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g,'<a href="$2" target="_blank" rel="noopener">$1</a>');
   for(const l of lines){const m=l.match(/^\s*[-*]\s+(.*)/);if(m){if(!inList){out+='<ul>';inList=true}out+=`<li>${inline(m[1])}</li>`;continue}

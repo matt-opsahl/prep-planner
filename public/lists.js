@@ -190,7 +190,7 @@ function ledit(kind, id, preset = {}) {
   if (kind === 'purchase') {
     const stores = [...new Set([...(d.stores || []), ...d.entries.map(e => e.store)])];
     fields = [{k: 'title', label: 'Item'}, {k: 'qty', label: 'How many'}, {k: 'store', label: 'Store', type: 'select', options: stores, def: stores[0]},
-      {k: 'aisle', label: 'Aisle / section (optional)', ph: 'e.g. Canned Meat'}, {k: 'kit', label: 'For which kit (blank = home stockpile)', ph: 'e.g. Bug-Out Bag'},
+      {k: 'aisle', label: 'Aisle / section (optional)', ph: 'e.g. Canned Meat'}, {k: 'kit', label: 'For which kit (none = home stockpile)', type: 'tags', ph: 'Type a kit…', options: lkitTags(d)},
       {k: 'pri', label: 'Priority', type: 'select', options: pri},
       {k: 'have', label: 'How many you have so far', type: 'number'},
       {k: 'need', label: 'How many needed in total (blank = read it from "How many")', type: 'number', ph: String(lneed({...x, need: 0}) || '')}];
@@ -224,6 +224,11 @@ function ledit(kind, id, preset = {}) {
     ok.insertAdjacentHTML('beforebegin', `<button class="btn danger" type="button" onclick="ldelete('${kind}','${id}')" style="margin-right:auto">Delete</button>`);
   }
 }
+function lkitTags(d) {
+  const seen = new Set(['Home', 'Bug-Out Bag', 'Get-Home Bag', 'EDC', 'Vehicle', 'Pets']);
+  for (const e of d.entries || []) for (const k of String(e.kit || '').split(' + ')) if (k.trim()) seen.add(k.trim());
+  return [...seen];
+}
 function ldelete(kind, id) {
   const x = lfind(kind, id); if (!x || !confirm(`Delete "${x.item || x.action}"?`)) return;
   const d = lists[kind]; const t = now();
@@ -248,7 +253,7 @@ function lrow(kind, x) {
   const name = x.item || x.action; const meta = [x.qty, x.notes].filter(Boolean).join(' · ');
   const n = lneed(x), h = lhave(x); const part = n && h > 0 && h < n;
   const cnt = n ? `<span class="chip ${x.done ? 'ok' : part ? 'warn' : ''}" style="font-weight:700">${h}/${n}</span>` : '';
-  const chips = [x.kit && kind === 'purchase' ? `<span class="chip">${esc(x.kit)}</span>` : '', x.pri ? `<span class="chip lp${x.pri}">${L_PRI[x.pri]}</span>` : ''].join('');
+  const chips = [x.kit && kind === 'purchase' ? String(x.kit).split(' + ').map(k => `<span class="chip">#${esc(k.trim())}</span>`).join('') : '', x.pri ? `<span class="chip lp${x.pri}">${L_PRI[x.pri]}</span>` : ''].join('');
   const hidden = lui.hide && x.done ? ' style="display:none"' : '';
   return `<div class="li ${x.done ? 'done' : ''} ${part ? 'part' : ''}"${hidden}><label class="lbox"><input type="checkbox" ${x.done ? 'checked' : ''} onchange="ltoggle('${kind}','${x.id}',this)"><span></span></label>
   <div class="lt" onclick="ledit('${kind}','${x.id}')"><b>${esc(name)}</b>${meta || chips || cnt ? `<div class="ls">${cnt}${meta ? `<span>${esc(meta)}</span>` : ''}${chips}</div>` : ''}</div></div>`;
