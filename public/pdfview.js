@@ -2,7 +2,7 @@
 /* In-app PDF viewer (pdf.js, bundled in ./pdfjs so it works offline).
    Phones can't open blob PDFs in a new tab from an installed app, so we draw the pages here. */
 let _pdfjs = null;
-async function pdfjsLib() {
+async function loadPdfJs() {
   if (!_pdfjs) {
     _pdfjs = await import('./pdfjs/pdf.min.mjs');
     _pdfjs.GlobalWorkerOptions.workerSrc = new URL('./pdfjs/pdf.worker.min.mjs', location.href).href;
@@ -13,7 +13,7 @@ async function viewPdf(title, blob, actions) {
   openReader(title, `<div class="rbody pdfwrap"><div id="pdfv" class="pdfv"><div class="empty">Opening…</div></div></div>`, actions);
   const box = document.getElementById('pdfv');
   try {
-    const lib = await pdfjsLib();
+    const lib = await loadPdfJs();
     const doc = await lib.getDocument({data: new Uint8Array(await blob.arrayBuffer())}).promise;
     if (!document.getElementById('pdfv')) return;
     box.innerHTML = `<div class="tiny mute" style="text-align:center;margin:4px 0 8px">${doc.numPages} page${doc.numPages === 1 ? '' : 's'} · pinch to zoom</div>`;
