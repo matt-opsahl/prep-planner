@@ -265,6 +265,7 @@ function lheader(kind) {
   return `<div class="spread"><h1>${K.icon} ${K.title}</h1><div class="row">
    ${f ? `<button class="btn sm" onclick="lopenPdf('${K.pdf}')">PDF</button>` : ''}
    <button class="btn sm" onclick="luncheckAll('${kind}')">Uncheck all</button></div></div>
+  <button class="btn pri" style="width:100%;margin:0 0 10px" onclick="ledit('${kind}',null,{})">+ Add item</button>
   <div class="card" id="lProg">${lprogress(kind)}</div>
   <div class="row" style="margin:0 0 10px"><div class="search" style="flex:1;margin:0"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="lq" type="search" placeholder="Search this list…" value="${esc(lui.q)}" oninput="lui.q=this.value;clearTimeout(window._lqt);window._lqt=setTimeout(()=>{render();const e=document.getElementById('lq');e.focus();e.setSelectionRange(e.value.length,e.value.length)},200)"></div>
    <label class="row small"><span class="mute">Hide checked</span><span class="switch"><input type="checkbox" ${lui.hide ? 'checked' : ''} onchange="lui.hide=this.checked;render()"><span></span></span></label></div>
