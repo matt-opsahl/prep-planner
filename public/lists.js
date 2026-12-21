@@ -119,8 +119,58 @@ async function lautodetect() {
 /* ---- editing ---- */
 function lfind(kind, id) { const d = lists[kind]; return (d.entries || []).find(x => x.id === id) || (d.actions || []).find(x => x.id === id) }
 function ltouch(x) { x.updatedAt = now(); saveLists(); lschedule() }
+/* ---- counts: "have 3 of 36" ---- */
+// How many of this to buy, read from "How many" (e.g. "36 cans", "24 lb (12 × 2 lb packs)", "Home: 2 boxes · Bug-Out Bag: 2–3").
+// null = not a countable amount ("Several", "1 per person"), so the item is a plain checkbox.
+function lneed(x) {
+  if (x.need > 0) return +x.need;
+  const q = String(x.qty || ''); if (!q || /\bper\b/i.test(q)) return null;
+  const parts = q.split(' · ');
+  const UNIT = /^\s*(ft|feet|foot|lbs?|pounds?|oz|ounces?|gal|gallons?|l|liters?|ml|qt|quarts?|mah|days?|weeks?|months?|hrs?|hours?|in|inch(es)?|cal|kg|g|m|yards?)\b/i;
+  let total = 0, any = false;
+  for (let part of parts) {
+    part = part.replace(/^[^:]{2,30}:\s*/, '').replace(/^'/, '');
+    const packs = part.match(/\((\d+)\s*[×x]/) || part.match(/\(about (\d+) (?:packs?|cans?|bags?|boxes)/i); // "(12 × 2 lb packs)" → 12 packs
+    const m = packs || part.match(/^(\d[\d,]*)\+?(?:\s*[–-]\s*(\d+))?/);
+    if (!m) continue;
+    const rest = part.slice(m.index + m[0].length);
+    if (!packs && UNIT.test(rest) && !/^\s*[×x]/.test(rest)) { // a measure ("25 ft", "10 lb"), not a count
+      if (parts.length === 1) return null;
+      total += 1; any = true; continue;
+    }
+    total += parseInt((m[2] || m[1]).replace(/,/g, ''), 10); any = true;
+  }
+  return any && total > 1 ? total : null;
+}
+function lhave(x) { const n = lneed(x); if (!n) return null; return x.done ? n : Math.min(n, Math.max(0, +x.have || 0)) }
+function lcount(kind, id) {
+  const x = lfind(kind, id); if (!x) return; const n = lneed(x); let v = lhave(x);
+  const f = $('#dlgForm');
+  const draw = () => {
+    f.innerHTML = `<h3>${esc(x.item || x.action)}</h3><p class="mute small">Need ${n}${x.qty ? ' · ' + esc(x.qty) : ''}</p>
+    <div class="row" style="justify-content:center;gap:14px;margin:14px 0">
+      <button class="btn" type="button" style="font-size:24px;width:56px" onclick="window._lc(-1)">−</button>
+      <input id="lcv" type="number" inputmode="numeric" min="0" max="${n}" value="${v}" style="width:90px;text-align:center;font-size:24px;font-weight:700" oninput="window._lc(0,this.value)">
+      <button class="btn" type="button" style="font-size:24px;width:56px" onclick="window._lc(1)">+</button></div>
+    <p class="mute small" style="text-align:center">of ${n} ${v >= n ? '— all bought ✓' : ''}</p>
+    <div class="row" style="justify-content:space-between;margin-top:6px"><div class="row"><button class="btn sm" type="button" onclick="window._lc('none')">None</button><button class="btn sm" type="button" onclick="window._lc('all')">All ${n}</button></div>
+    <div class="row"><button class="btn" value="cancel">Cancel</button><button class="btn pri" value="ok" id="dlgOk">Save</button></div></div>`;
+  };
+  window._lc = (d, typed) => {
+    if (d === 'all') v = n; else if (d === 'none') v = 0; else if (typed !== undefined) { v = Math.max(0, Math.min(n, parseInt(typed, 10) || 0)); return } else v = Math.max(0, Math.min(n, v + d));
+    draw();
+  };
+  draw();
+  f.onsubmit = e => {
+    if (e.submitter?.value !== 'ok') { render(); return }
+    const cur = lfind(kind, id); if (!cur) return;
+    cur.have = v; cur.done = v >= n; ltouch(cur); render();
+  };
+  $('#dlg').showModal();
+}
 function ltoggle(kind, id, el) {
   const x = lfind(kind, id); if (!x) return;
+  if (lneed(x)) { el.checked = x.done; lcount(kind, id); return } // counted items: ask how many you have
   x.done = !x.done; ltouch(x);
   const row = el.closest('.li'); if (row) row.classList.toggle('done', x.done);
   if (lui.hide && x.done && row) row.style.display = 'none';
@@ -141,7 +191,9 @@ function ledit(kind, id, preset = {}) {
     const stores = [...new Set([...(d.stores || []), ...d.entries.map(e => e.store)])];
     fields = [{k: 'title', label: 'Item'}, {k: 'qty', label: 'How many'}, {k: 'store', label: 'Store', type: 'select', options: stores, def: stores[0]},
       {k: 'aisle', label: 'Aisle / section (optional)', ph: 'e.g. Canned Meat'}, {k: 'kit', label: 'For which kit (blank = home stockpile)', ph: 'e.g. Bug-Out Bag'},
-      {k: 'pri', label: 'Priority', type: 'select', options: pri}];
+      {k: 'pri', label: 'Priority', type: 'select', options: pri},
+      {k: 'have', label: 'How many you have so far', type: 'number'},
+      {k: 'need', label: 'How many needed in total (blank = read it from "How many")', type: 'number', ph: String(lneed({...x, need: 0}) || '')}];
   } else if (isAct) {
     fields = [{k: 'when', label: 'When'}, {k: 'action', label: 'Action'}, {k: 'notes', label: 'Notes'}];
   } else {
@@ -152,6 +204,8 @@ function ledit(kind, id, preset = {}) {
   // 'item' clashes with form.elements.item(), so the name field is called 'title' in the dialog
   form(isNew ? 'Add item' : 'Edit item', fields, {...x, title: x.item}, v => {
     if ('title' in v) { v.item = v.title; delete v.title }
+    if ('need' in v) { v.need = v.need === '' ? 0 : Math.max(0, parseInt(v.need, 10) || 0) }
+    if ('have' in v) { v.have = Math.max(0, parseInt(v.have, 10) || 0); const nn = lneed({...x, ...v}); if (nn) v.done = v.have >= nn }
     if (!(v.item || v.action)) { toast('Give it a name'); return false }
     const cur = lists[kind]; // a sync may have swapped in a new copy while the dialog was open
     if (isNew) {
@@ -178,7 +232,7 @@ function ldelete(kind, id) {
 }
 function luncheckAll(kind) {
   if (!confirm('Uncheck everything on this list? (Start a new shopping trip)')) return;
-  const d = lists[kind]; for (const x of [...d.entries, ...(d.actions || [])]) if (x.done) { x.done = false; x.updatedAt = now() }
+  const d = lists[kind]; for (const x of [...d.entries, ...(d.actions || [])]) if (x.done || x.have) { x.done = false; x.have = 0; x.updatedAt = now() }
   saveLists(); lschedule(500); render();
 }
 
@@ -186,15 +240,18 @@ function luncheckAll(kind) {
 function lprogress(kind) {
   const d = lists[kind]; const all = [...d.entries, ...(kind === 'master' ? d.actions || [] : [])];
   const done = all.filter(x => x.done).length;
-  return `<div class="spread small"><b>${done} of ${all.length} ${kind === 'purchase' ? 'bought' : 'done'}</b><span class="mute">${all.length ? Math.round(done / all.length * 100) : 0}%</span></div><div class="bar" style="margin-top:6px"><i style="width:${all.length ? done / all.length * 100 : 0}%"></i></div>`;
+  const part = all.filter(x => !x.done && lhave(x) > 0).length;
+  return `<div class="spread small"><b>${done} of ${all.length} ${kind === 'purchase' ? 'bought' : 'done'}${part ? ` · ${part} partly` : ''}</b><span class="mute">${all.length ? Math.round(done / all.length * 100) : 0}%</span></div><div class="bar" style="margin-top:6px"><i style="width:${all.length ? done / all.length * 100 : 0}%"></i></div>`;
 }
 function lmatch(x) { const q = lui.q.trim().toLowerCase(); if (!q) return true; const h = [x.item, x.action, x.qty, x.kit, x.store, x.aisle, x.cat, x.when, x.notes].join(' ').toLowerCase(); return q.split(/\s+/).every(w => h.includes(w)) }
 function lrow(kind, x) {
   const name = x.item || x.action; const meta = [x.qty, x.notes].filter(Boolean).join(' · ');
+  const n = lneed(x), h = lhave(x); const part = n && h > 0 && h < n;
+  const cnt = n ? `<span class="chip ${x.done ? 'ok' : part ? 'warn' : ''}" style="font-weight:700">${h}/${n}</span>` : '';
   const chips = [x.kit && kind === 'purchase' ? `<span class="chip">${esc(x.kit)}</span>` : '', x.pri ? `<span class="chip lp${x.pri}">${L_PRI[x.pri]}</span>` : ''].join('');
   const hidden = lui.hide && x.done ? ' style="display:none"' : '';
-  return `<div class="li ${x.done ? 'done' : ''}"${hidden}><label class="lbox"><input type="checkbox" ${x.done ? 'checked' : ''} onchange="ltoggle('${kind}','${x.id}',this)"><span></span></label>
-  <div class="lt" onclick="ledit('${kind}','${x.id}')"><b>${esc(name)}</b>${meta || chips ? `<div class="ls">${meta ? `<span>${esc(meta)}</span>` : ''}${chips}</div>` : ''}</div></div>`;
+  return `<div class="li ${x.done ? 'done' : ''} ${part ? 'part' : ''}"${hidden}><label class="lbox"><input type="checkbox" ${x.done ? 'checked' : ''} onchange="ltoggle('${kind}','${x.id}',this)"><span></span></label>
+  <div class="lt" onclick="ledit('${kind}','${x.id}')"><b>${esc(name)}</b>${meta || chips || cnt ? `<div class="ls">${cnt}${meta ? `<span>${esc(meta)}</span>` : ''}${chips}</div>` : ''}</div></div>`;
 }
 function lgroup(kind, key, title, sub, rows, addPreset) {
   const open = lui.q ? true : lui.open[key] ?? false;
