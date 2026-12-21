@@ -76,7 +76,7 @@ textarea{min-height:110px;resize:vertical}
 label.f{display:block;margin-bottom:11px;font-size:13.5px;color:var(--mute)}label.f>span{display:block;margin-bottom:4px}
 dialog{border:0;border-radius:16px;padding:0;width:min(580px,94vw);max-height:90vh;background:var(--card);color:var(--ink)}
 dialog::backdrop{background:#0009}
-dialog form{padding:16px;overflow:auto;max-height:90vh}
+dialog form{padding:16px;overflow:auto;max-height:90vh;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
 .md h2,.md h3,.md h4{margin:12px 0 4px}.md p{margin:7px 0}.md ul{margin:5px 0;padding-left:22px}
 .empty{color:var(--mute);text-align:center;padding:28px 10px}
 #toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 18px);transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:9px 15px;border-radius:10px;font-size:14px;opacity:0;transition:.2s;pointer-events:none;z-index:20;max-width:90vw}
@@ -86,7 +86,7 @@ dialog form{padding:16px;overflow:auto;max-height:90vh}
 #reader .rbar{display:flex;align-items:center;gap:8px;padding:calc(env(safe-area-inset-top) + 8px) 12px 8px;border-bottom:1px solid var(--line);background:var(--card)}
 #reader .rbar b{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #reader iframe{flex:1;border:0;width:100%;background:#fff}
-#reader .rbody{flex:1;overflow:auto;padding:16px;max-width:760px;margin:0 auto;width:100%}
+#reader .rbody{flex:1;overflow:auto;overscroll-behavior:contain;padding:16px;max-width:760px;margin:0 auto;width:100%}
 .hl{background:#f6e27a66;border-radius:3px}
 .li{display:flex;align-items:center;gap:12px;padding:11px 12px;border-top:1px solid var(--line)}.li:first-child{border-top:0}
 .li.done .lt b{text-decoration:line-through;color:var(--mute)}
@@ -106,6 +106,7 @@ details.lg>summary::-webkit-details-marker{display:none}details.lg>summary:befor
 #reader .rbody.pdfwrap{max-width:none;padding:12px}
 #reader .rbody.txt{line-height:1.6}#reader .rbody.txt p{margin:.55em 0}#reader .rbody.txt h2{margin-top:1.4em}
 .li.part .lbox span{background:linear-gradient(135deg,var(--acc) 0 50%,var(--card) 50%);border-color:var(--acc)}
+body.locked{position:fixed;left:0;right:0;overflow:hidden}
 </style>
 </head>
 <body>
@@ -351,6 +352,15 @@ async function openDoc(id){
 function openReader(title,html,actions){$('#rTitle').textContent=title;$('#rActions').innerHTML=actions||'';$('#rContent').innerHTML=html;$('#reader').classList.add('open');history.pushState({reader:1},'')}
 function closeReader(){if($('#reader').classList.contains('open')){$('#reader').classList.remove('open');$('#rContent').innerHTML=''}}
 window.addEventListener('popstate',()=>closeReader());
+/* While a pop-up or the reader is open, freeze the page behind it so scrolling only moves the pop-up (iOS otherwise scrolls both). */
+let _lockY=0;
+function syncScrollLock(){
+  const on=$('#dlg').open||$('#reader').classList.contains('open');const b=document.body;
+  if(on&&!b.classList.contains('locked')){_lockY=window.scrollY;b.style.top=-_lockY+'px';b.classList.add('locked')}
+  else if(!on&&b.classList.contains('locked')){b.classList.remove('locked');b.style.top='';window.scrollTo(0,_lockY)}
+}
+new MutationObserver(syncScrollLock).observe($('#dlg'),{attributes:true,attributeFilter:['open']});
+new MutationObserver(syncScrollLock).observe($('#reader'),{attributes:true,attributeFilter:['class']});
 
 /* ---------- views ---------- */
 const TABS=[['home','Library'],['buy','Buy'],['todo','Checklist'],['offline','Offline'],['server','Homelab'],['sources','Sources'],['settings','Settings']];
