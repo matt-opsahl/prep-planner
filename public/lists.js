@@ -76,8 +76,13 @@ async function lsync() {
           if (w.status === 409 || w.status === 422) continue;
           if (!w.ok) throw new Error(await errText(w));
         }
-        const changed = lcanon(merged) !== lcanon(lists[kind]);
-        lists[kind] = merged; saveLists();
+        // Merge again with what's on the device NOW: edits made while this sync was on the network
+        // must not be overwritten by the older copy we just sent.
+        const before = lcanon(lists[kind]);
+        const fresh = lmerge(lists[kind], merged);
+        if (lcanon(fresh) !== lcanon(merged)) lui.again = true;
+        const changed = lcanon(fresh) !== before;
+        lists[kind] = fresh; saveLists();
         if (changed && ['buy', 'todo'].includes(ui.tab) && !document.querySelector('dialog[open]')) render();
         break;
       }
@@ -148,11 +153,16 @@ function ledit(kind, id, preset = {}) {
   form(isNew ? 'Add item' : 'Edit item', fields, {...x, title: x.item}, v => {
     if ('title' in v) { v.item = v.title; delete v.title }
     if (!(v.item || v.action)) { toast('Give it a name'); return false }
+    const cur = lists[kind]; // a sync may have swapped in a new copy while the dialog was open
     if (isNew) {
-      const n = {id: (kind === 'purchase' ? 'p' : isAct ? 'a' : 'm') + uid(), ord: lnextOrd(d, preset._after), done: false, ...v};
+      const n = {id: (kind === 'purchase' ? 'p' : isAct ? 'a' : 'm') + uid(), ord: lnextOrd(cur, preset._after), done: false, ...v};
       delete n._act; delete n._after;
-      (isAct ? (d.actions ??= []) : d.entries).push(n); ltouch(n);
-    } else { Object.assign(x, v); ltouch(x) }
+      (isAct ? (cur.actions ??= []) : cur.entries).push(n); ltouch(n);
+    } else {
+      const tx = lfind(kind, id);
+      if (!tx) { toast('That item was deleted on another device'); render(); return }
+      Object.assign(tx, v); ltouch(tx);
+    }
     render();
   });
   if (!isNew) {
