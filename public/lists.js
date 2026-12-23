@@ -12,6 +12,7 @@ const LS_LISTS = 'prep.lists';
 const LKINDS = {
   purchase: {file: 'purchase.json', pdf: 'purchase', title: 'Purchase List', icon: '🛒'},
   master: {file: 'master.json', pdf: 'master', title: 'Master Checklist', icon: '📋'},
+  goals: {file: 'goals.json', pdf: 'goals', title: '14 & 30 Day', icon: '🗓️', optional: true},
 };
 const L_PRI = {E: 'Essential', R: 'Recommended', A: 'Advanced'};
 const L_KITS = ['Plans & Skills', 'Documents & Money', 'Home (Bug-In)', 'Bug-Out Bag (72-Hour)', 'Get-Home Bag', 'Every Day Carry (EDC)', 'Vehicle Kit', 'Pets', 'Evacuation', 'Power Outage', 'Digital Disruption', 'Nuclear & Radiological', 'Maintenance'];
@@ -67,7 +68,7 @@ async function lsync() {
     for (const [kind, K] of Object.entries(LKINDS)) {
       for (let attempt = 0; attempt < 3; attempt++) {
         const {json: remote, sha} = await lget(K.file);
-        if (!remote && !lists[kind]) { missing.push(K.file); break }
+        if (!remote && !lists[kind]) { if (!K.optional) missing.push(K.file); break }
         const merged = lmerge(lists[kind], remote);
         if (!remote || lcanon(merged) !== lcanon(remote)) {
           const body = {message: `${kind}: edit from ${settings.device || 'device'}`, content: b64encUtf8(JSON.stringify(merged, null, 1))};
@@ -83,7 +84,7 @@ async function lsync() {
         if (lcanon(fresh) !== lcanon(merged)) lui.again = true;
         const changed = lcanon(fresh) !== before;
         lists[kind] = fresh; saveLists();
-        if (changed && ['buy', 'todo'].includes(ui.tab) && !document.querySelector('dialog[open]')) render();
+        if (changed && ['buy', 'todo', 'days'].includes(ui.tab) && !document.querySelector('dialog[open]')) render();
         break;
       }
     }
@@ -92,13 +93,13 @@ async function lsync() {
     lui.err = ''; lui.lastSync = now();
   } catch (e) { lui.err = e.message || String(e); console.warn(e) }
   finally { lui.syncing = false; if (lui.again) { lui.again = false; lschedule(500) }
-    if (['buy', 'todo', 'settings'].includes(ui.tab) && !document.querySelector('dialog[open]')) render() }
+    if (['buy', 'todo', 'days', 'settings'].includes(ui.tab) && !document.querySelector('dialog[open]')) render() }
 }
 async function lsyncPdfs() {
   const {json: idx} = await lget('pdf/index.json');
   if (!idx) return;
   const was = JSON.stringify(lists.pdf); lists.pdf = idx; saveLists();
-  if (was !== JSON.stringify(idx) && ['buy', 'todo', 'home'].includes(ui.tab) && !document.querySelector('dialog[open]')) render();
+  if (was !== JSON.stringify(idx) && ['buy', 'todo', 'days', 'home'].includes(ui.tab) && !document.querySelector('dialog[open]')) render();
   for (const [key, f] of Object.entries(idx.files || {})) {
     if (lists.pdfSha[key] === f.sha && localFiles.has('mylist:' + key)) continue;
     const r = await lgh('pdf/' + f.path, {}, 'application/vnd.github.raw+json');
@@ -197,9 +198,10 @@ function ledit(kind, id, preset = {}) {
   } else if (isAct) {
     fields = [{k: 'when', label: 'When'}, {k: 'action', label: 'Action'}, {k: 'notes', label: 'Notes'}];
   } else {
-    const kits = [...new Set([...L_KITS, ...d.entries.map(e => e.kit)])];
+    const kits = [...new Set([...(kind === 'goals' ? ['14 Days', '30 Days'] : L_KITS), ...d.entries.map(e => e.kit)])];
     fields = [{k: 'title', label: 'Item'}, {k: 'qty', label: 'Qty / spec'}, {k: 'kit', label: 'Section', type: 'select', options: kits, def: kits[0]},
       {k: 'cat', label: 'Category'}, {k: 'pri', label: 'Priority', type: 'select', options: pri}, {k: 'src', label: 'Source codes (optional)'}];
+    if (kind === 'goals') fields = [...fields.slice(0, 4), {k: 'have', label: 'How many you have so far', type: 'number'}, {k: 'need', label: 'How many needed in total (blank = read it from "Qty")', type: 'number', ph: String(lneed({...x, need: 0}) || '')}];
   }
   // 'item' clashes with form.elements.item(), so the name field is called 'title' in the dialog
   form(isNew ? 'Add item' : 'Edit item', fields, {...x, title: x.item}, v => {
@@ -209,7 +211,7 @@ function ledit(kind, id, preset = {}) {
     if (!(v.item || v.action)) { toast('Give it a name'); return false }
     const cur = lists[kind]; // a sync may have swapped in a new copy while the dialog was open
     if (isNew) {
-      const n = {id: (kind === 'purchase' ? 'p' : isAct ? 'a' : 'm') + uid(), ord: lnextOrd(cur, preset._after), done: false, ...v};
+      const n = {id: (kind === 'purchase' ? 'p' : kind === 'goals' ? 'g' : isAct ? 'a' : 'm') + uid(), ord: lnextOrd(cur, preset._after), done: false, ...v};
       delete n._act; delete n._after;
       (isAct ? (cur.actions ??= []) : cur.entries).push(n); ltouch(n);
     } else {
@@ -312,6 +314,20 @@ function viewTodo() {
   }
   return html;
 }
+function viewDays() {
+  if (!lcfg()) return lsetupCard();
+  const d = lists.goals; if (!d) return lempty('🗓️ 14 & 30 Day');
+  let html = lheader('goals') + (d.note ? `<p class="small mute">${esc(d.note)}</p>` : '');
+  for (const k of [...new Set(['14 Days', '30 Days', ...d.entries.map(e => e.kit)])]) {
+    const rows = d.entries.filter(x => x.kit === k && lmatch(x)); if (!rows.length) continue;
+    const cats = [...new Set(rows.map(r => r.cat))];
+    const body = cats.map(c => `<div class="la">${esc(c)}</div><div class="list" style="margin-bottom:8px">${rows.filter(r => r.cat === c).map(r => lrow('goals', r)).join('')}</div>`).join('');
+    const done = rows.filter(r => r.done).length; const open = lui.q ? true : lui.open['d:' + k] ?? false;
+    html += `<details class="lg" ${open ? 'open' : ''} ontoggle="lui.open['d:${esc(k)}']=this.open"><summary><span class="lgt">${esc(k)}</span><span class="chip">${done}/${rows.length}</span></summary>${body}
+    <button class="btn sm ghost" style="margin:0 0 4px" onclick='ledit("goals",null,${JSON.stringify({kit: k, cat: ''}).replace(/'/g, '&#39;')})'>+ Add item</button></details>`;
+  }
+  return html;
+}
 async function lopenPdf(key) {
   let blob = await fileGet('mylist:' + key).catch(() => null);
   if (!blob) {
@@ -335,7 +351,7 @@ function viewMyLists() {
   const r = (key, tab) => { const x = f[key]; const K = Object.values(LKINDS).find(k => k.pdf === key);
     return `<div class="it"><div class="doc ${localFiles.has('mylist:' + key) ? '' : 'off'}">PDF</div><div class="t" onclick="lopenPdf('${key}')"><b>${K.title}</b><div class="s">${x ? `${fmtBytes(x.size)} · ${x.items} items · rebuilt ${ago(x.builtAt)}` : 'not built yet'}${localFiles.has('mylist:' + key) ? ' · ✓ on this device' : ''}</div></div><button class="btn sm" onclick="go('${tab}')">Edit list</button></div>` };
   return `<div class="back" onclick="go('home')">‹ All collections</div><h1>🔒 My Lists</h1><p class="mute small">Only you see these. Edit them in the app and the PDFs rebuild themselves.</p>
-  <div class="list">${r('purchase', 'buy')}${r('master', 'todo')}</div>`;
+  <div class="list">${r('purchase', 'buy')}${r('master', 'todo')}${lists.goals ? r('goals', 'days') : ''}</div>`;
 }
 function lempty(title) {
   const c = lcfg();
