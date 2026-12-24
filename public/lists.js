@@ -15,7 +15,7 @@ const LKINDS = {
   goals: {file: 'goals.json', pdf: 'goals', title: '14 & 30 Day', icon: '🗓️', optional: true, tab: 'days'},
   totes: {file: 'totes.json', pdf: 'totes', title: 'Bug-Out Totes', icon: '📦', optional: true, tab: 'totes'},
 };
-const L_PRI = {E: 'Essential', R: 'Recommended', A: 'Advanced'};
+const L_PRI = {E: 'Essential', R: 'Recommended', A: 'Advanced', M: 'Must have', N: 'Nice to have'};
 const L_KITS = ['Plans & Skills', 'Documents & Money', 'Home (Bug-In)', 'Bug-Out Bag (72-Hour)', 'Get-Home Bag', 'Every Day Carry (EDC)', 'Vehicle Kit', 'Pets', 'Evacuation', 'Power Outage', 'Digital Disruption', 'Nuclear & Radiological', 'Maintenance'];
 let lists = (() => { try { return JSON.parse(localStorage.getItem(LS_LISTS)) } catch (e) { return null } })() || {purchase: null, master: null, pdf: null, pdfSha: {}};
 const lui = {q: '', hide: false, open: {}, lastSync: 0, err: '', syncing: false, again: false};
@@ -188,6 +188,7 @@ function ledit(kind, id, preset = {}) {
   const d = lists[kind]; const isNew = !id; const isAct = preset._act || (id && (d.actions || []).some(x => x.id === id));
   const x = id ? lfind(kind, id) : {...preset};
   const pri = [['', '—'], ['E', 'Essential'], ['R', 'Recommended'], ['A', 'Advanced']];
+  if (kind === 'totes') pri.splice(1, 3, ['M', 'Must have'], ['N', 'Nice to have']);
   let fields;
   if (kind === 'purchase') {
     const stores = [...new Set([...(d.stores || []), ...d.entries.map(e => e.store)])];
@@ -202,7 +203,7 @@ function ledit(kind, id, preset = {}) {
     const kits = [...new Set([...(kind === 'goals' ? ['14 Days', '30 Days'] : kind === 'totes' ? [] : L_KITS), ...d.entries.map(e => e.kit)])];
     fields = [{k: 'title', label: 'Item'}, {k: 'qty', label: 'Qty / spec'}, {k: 'kit', label: 'Section', type: 'select', options: kits, def: kits[0]},
       {k: 'cat', label: 'Category'}, {k: 'pri', label: 'Priority', type: 'select', options: pri}, {k: 'src', label: 'Source codes (optional)'}];
-    if (LKINDS[kind].optional) fields = [...fields.slice(0, 4), {k: 'have', label: 'How many you have so far', type: 'number'}, {k: 'need', label: 'How many needed in total (blank = read it from "Qty")', type: 'number', ph: String(lneed({...x, need: 0}) || '')}];
+    if (LKINDS[kind].optional) fields = [...fields.slice(0, kind === 'totes' ? 5 : 4), {k: 'have', label: 'How many you have so far', type: 'number'}, {k: 'need', label: 'How many needed in total (blank = read it from "Qty")', type: 'number', ph: String(lneed({...x, need: 0}) || '')}];
   }
   // 'item' clashes with form.elements.item(), so the name field is called 'title' in the dialog
   form(isNew ? 'Add item' : 'Edit item', fields, {...x, title: x.item}, v => {
@@ -291,7 +292,7 @@ function viewBuy() {
     if (aisles.length > 1 || aisles[0]) {
       const body = aisles.map(a => { const rs = rows.filter(r => (r.aisle || '') === a); return `${a ? `<div class="la">${esc(a)}</div>` : ''}<div class="list" style="margin-bottom:8px">${rs.map(r => lrow('purchase', r)).join('')}</div>` }).join('');
       const done = rows.filter(r => r.done).length; const open = lui.q ? true : lui.open['s:' + s] ?? false;
-      html += `<details class="lg" ${open ? 'open' : ''} ontoggle="lui.open['s:${esc(s)}']=this.open"><summary><span class="lgt">${esc(s)}</span><span class="chip">${done}/${rows.length}</span></summary>${body}
+      html += `<details class="lg" ${open ? 'open' : ''} ontoggle="lui.open['s:${esc(s)}']=this.open"><summary><span class="lgt">${esc(s)}</span><span class="chip">${done}/${rows.length}</span></summary>${d.fit?.[k] ? `<p class="tiny mute" style="margin:0 0 8px">${esc(d.fit[k])}</p>` : ''}${body}
       <button class="btn sm ghost" style="margin:0 0 4px" onclick='ledit("purchase",null,${JSON.stringify({store: s}).replace(/'/g, '&#39;')})'>+ Add item</button></details>`;
     } else html += lgroup('purchase', 's:' + s, s, '', rows, {store: s});
   }
@@ -306,7 +307,7 @@ function viewTodo() {
   if (!lui.q || acts.length) html += lgroup('master', 'act', '⚡ Action Items — when it happens', '', acts, {_act: true});
   const kits = [...new Set([...L_KITS.filter(k => d.entries.some(e => e.kit === k)), ...d.entries.map(e => e.kit)])];
   for (const k of kits) {
-    const rows = d.entries.filter(x => x.kit === k && lmatch(x)); if (lui.q && !rows.length) continue;
+    const rows = d.entries.filter(x => x.kit === k && lmatch(x) && !(kind === 'totes' && lui.must && x.pri === 'N')); if (lui.q && !rows.length) continue;
     const cats = [...new Set(rows.map(r => r.cat))];
     const body = cats.map(c => { const rs = rows.filter(r => r.cat === c); return `<div class="la">${esc(c)}</div><div class="list" style="margin-bottom:8px">${rs.map(r => lrow('master', r)).join('')}</div>` }).join('');
     const done = rows.filter(r => r.done).length; const open = lui.q ? true : lui.open['k:' + k] ?? false;
@@ -321,6 +322,7 @@ function lviewPlan(kind) {
   if (!lcfg()) return lsetupCard();
   const d = lists[kind]; if (!d) return lempty(LKINDS[kind].icon + ' ' + LKINDS[kind].title);
   let html = lheader(kind) + (d.note ? `<p class="small mute">${esc(d.note)}</p>` : '');
+  if (kind === 'totes') html += `<label class="row small" style="margin:0 0 10px"><span class="mute">Must-haves only</span><span class="switch"><input type="checkbox" ${lui.must ? 'checked' : ''} onchange="lui.must=this.checked;render()"><span></span></span></label>`;
   for (const k of [...new Set(d.entries.map(e => e.kit))]) {
     const rows = d.entries.filter(x => x.kit === k && lmatch(x)); if (!rows.length) continue;
     const cats = [...new Set(rows.map(r => r.cat))];
