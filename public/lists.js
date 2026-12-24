@@ -292,7 +292,7 @@ function viewBuy() {
     if (aisles.length > 1 || aisles[0]) {
       const body = aisles.map(a => { const rs = rows.filter(r => (r.aisle || '') === a); return `${a ? `<div class="la">${esc(a)}</div>` : ''}<div class="list" style="margin-bottom:8px">${rs.map(r => lrow('purchase', r)).join('')}</div>` }).join('');
       const done = rows.filter(r => r.done).length; const open = lui.q ? true : lui.open['s:' + s] ?? false;
-      html += `<details class="lg" ${open ? 'open' : ''} ontoggle="lui.open['s:${esc(s)}']=this.open"><summary><span class="lgt">${esc(s)}</span><span class="chip">${done}/${rows.length}</span></summary>${d.fit?.[k] ? `<p class="tiny mute" style="margin:0 0 8px">${esc(d.fit[k])}</p>` : ''}${body}
+      html += `<details class="lg" ${open ? 'open' : ''} ontoggle="lui.open['s:${esc(s)}']=this.open"><summary><span class="lgt">${esc(s)}</span><span class="chip">${done}/${rows.length}</span></summary>${body}
       <button class="btn sm ghost" style="margin:0 0 4px" onclick='ledit("purchase",null,${JSON.stringify({store: s}).replace(/'/g, '&#39;')})'>+ Add item</button></details>`;
     } else html += lgroup('purchase', 's:' + s, s, '', rows, {store: s});
   }
@@ -307,7 +307,7 @@ function viewTodo() {
   if (!lui.q || acts.length) html += lgroup('master', 'act', '⚡ Action Items — when it happens', '', acts, {_act: true});
   const kits = [...new Set([...L_KITS.filter(k => d.entries.some(e => e.kit === k)), ...d.entries.map(e => e.kit)])];
   for (const k of kits) {
-    const rows = d.entries.filter(x => x.kit === k && lmatch(x) && !(kind === 'totes' && lui.must && x.pri === 'N')); if (lui.q && !rows.length) continue;
+    const rows = d.entries.filter(x => x.kit === k && lmatch(x)); if (lui.q && !rows.length) continue;
     const cats = [...new Set(rows.map(r => r.cat))];
     const body = cats.map(c => { const rs = rows.filter(r => r.cat === c); return `<div class="la">${esc(c)}</div><div class="list" style="margin-bottom:8px">${rs.map(r => lrow('master', r)).join('')}</div>` }).join('');
     const done = rows.filter(r => r.done).length; const open = lui.q ? true : lui.open['k:' + k] ?? false;
@@ -324,11 +324,11 @@ function lviewPlan(kind) {
   let html = lheader(kind) + (d.note ? `<p class="small mute">${esc(d.note)}</p>` : '');
   if (kind === 'totes') html += `<label class="row small" style="margin:0 0 10px"><span class="mute">Must-haves only</span><span class="switch"><input type="checkbox" ${lui.must ? 'checked' : ''} onchange="lui.must=this.checked;render()"><span></span></span></label>`;
   for (const k of [...new Set(d.entries.map(e => e.kit))]) {
-    const rows = d.entries.filter(x => x.kit === k && lmatch(x)); if (!rows.length) continue;
+    const rows = d.entries.filter(x => x.kit === k && lmatch(x) && !(kind === 'totes' && lui.must && x.pri === 'N')); if (!rows.length) continue;
     const cats = [...new Set(rows.map(r => r.cat))];
     const body = cats.map(c => `${c ? `<div class="la">${esc(c)}</div>` : ''}<div class="list" style="margin-bottom:8px">${rows.filter(r => r.cat === c).map(r => lrow(kind, r)).join('')}</div>`).join('');
     const done = rows.filter(r => r.done).length; const open = lui.q ? true : lui.open['d:' + k] ?? false;
-    html += `<details class="lg" ${open ? 'open' : ''} ontoggle="lui.open['d:${esc(k)}']=this.open"><summary><span class="lgt">${esc(k)}</span><span class="chip">${done}/${rows.length}</span></summary>${body}
+    html += `<details class="lg" ${open ? 'open' : ''} ontoggle="lui.open['d:${esc(k)}']=this.open"><summary><span class="lgt">${esc(k)}</span><span class="chip">${done}/${rows.length}</span></summary>${d.fit?.[k] ? `<p class="tiny mute" style="margin:0 0 8px">${esc(d.fit[k])}</p>` : ''}${body}
     <button class="btn sm ghost" style="margin:0 0 4px" onclick='ledit("${kind}",null,${JSON.stringify({kit: k, cat: ''}).replace(/'/g, '&#39;')})'>+ Add item</button></details>`;
   }
   return html;
