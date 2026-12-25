@@ -53,6 +53,7 @@ function lmerge(a, b) {
   }
   if (a.stores || b.stores) { const s = [...(b.stores || [])]; for (const x of a.stores || []) if (!s.includes(x)) s.push(x); out.stores = s }
   if (b.sources) out.sources = b.sources;
+  for (const k of ['cards', 'about', 'note', 'fit', 'colors']) if (b[k]) out[k] = b[k]; // written by the list builder, never edited here: the repo copy wins
   return out;
 }
 const lcanon = d => JSON.stringify(d);
@@ -205,8 +206,9 @@ function ledit(kind, id, preset = {}) {
       {k: 'cat', label: 'Category'}, {k: 'pri', label: 'Priority', type: 'select', options: pri}, {k: 'src', label: 'Source codes (optional)'}];
     if (LKINDS[kind].optional) fields = [...fields.slice(0, kind === 'totes' ? 5 : 4), {k: 'have', label: 'How many you have so far', type: 'number'}, {k: 'need', label: 'How many needed in total (blank = read it from "Qty")', type: 'number', ph: String(lneed({...x, need: 0}) || '')}];
   }
+  if (kind === 'totes') fields.push({k: 'exp', label: 'Best by (oldest one in the tote)', type: 'date'});
   // 'item' clashes with form.elements.item(), so the name field is called 'title' in the dialog
-  form(isNew ? 'Add item' : 'Edit item', fields, {...x, title: x.item}, v => {
+  form(isNew ? 'Add item' : 'Edit item', fields, {...x, title: x.item, ...(x.done && lneed(x) ? {have: lneed(x)} : {})}, v => {
     if ('title' in v) { v.item = v.title; delete v.title }
     if ('need' in v) { v.need = v.need === '' ? 0 : Math.max(0, parseInt(v.need, 10) || 0) }
     if ('have' in v) { v.have = Math.max(0, parseInt(v.have, 10) || 0); const nn = lneed({...x, ...v}); if (nn) v.done = v.have >= nn }
@@ -227,6 +229,7 @@ function ledit(kind, id, preset = {}) {
     render();
   });
   if (kind === 'purchase') document.getElementById('dlgOk').parentElement.insertAdjacentHTML('beforebegin', lalsoHtml(id, x));
+  if (kind === 'totes' && !isNew) document.getElementById('dlgOk').parentElement.insertAdjacentHTML('beforebegin', luseHtml(x));
   if (!isNew) {
     const ok = document.getElementById('dlgOk');
     ok.insertAdjacentHTML('beforebegin', `<button class="btn danger" type="button" onclick="ldelete('${kind}','${id}')" style="margin-right:auto">Delete</button>`);
@@ -279,6 +282,35 @@ function lalsoSave(p, picks) {
     d.entries.push(n); d.entries.sort((a, b) => (a.ord || 0) - (b.ord || 0)); ltouch(n);
   }
 }
+/* ---- totes: best-by dates and using things up ---- */
+function ldays(x) { return x.exp ? Math.ceil((new Date(x.exp + 'T12:00') - new Date()) / 864e5) : null }
+function lsoon(x) { const d = ldays(x); return d != null && d <= 90 }
+function lexpChip(x) {
+  const d = ldays(x); if (d == null) return '';
+  const s = new Date(x.exp + 'T12:00').toLocaleDateString(undefined, {month: 'short', day: 'numeric', year: 'numeric'});
+  return `<span class="chip ${d < 0 ? 'bad' : d <= 90 ? 'warn' : ''}">${d < 0 ? 'Past best-by' : 'Best by'} ${esc(s)}</span>`;
+}
+function luseHtml(x) {
+  const b = (x.buy || []).map(id => lfind('purchase', id)).filter(Boolean);
+  return `<fieldset class="also"><legend>Used some?</legend>
+    <label class="row alrow"><span>How many used</span><input name="us_n" type="number" inputmode="numeric" min="1" value="1"></label>
+    ${b.length ? `<label class="f"><span>Put back on Buy</span><select name="us_p">${b.map(p => `<option value="${p.id}">${esc(p.item)}</option>`).join('')}<option value="">Nothing, I have enough</option></select></label>
+    <label class="row alrow"><span>How many to rebuy</span><input name="us_b" type="number" inputmode="numeric" min="1" value="1"></label>` : ''}
+    <button class="btn" type="button" style="width:100%" onclick="luse('${x.id}')">Used it</button>
+    <p class="tiny mute" style="margin:6px 0 0">Unchecks it here until you refill the tote.</p></fieldset>`;
+}
+function luse(id) {
+  const x = lfind('totes', id); if (!x) return; const f = $('#dlgForm').elements;
+  const num = n => Math.max(1, parseInt(f[n]?.value, 10) || 1);
+  if (lneed(x)) x.have = Math.max(0, lhave(x) - num('us_n'));
+  x.done = false; ltouch(x);
+  const p = f.us_p?.value && lfind('purchase', f.us_p.value);
+  if (p) {
+    if (lneed(p)) { const h = lhave(p); if (h > 0) p.have = Math.max(0, h - num('us_b')) }
+    p.done = false; ltouch(p);
+  }
+  closeDlg(); render(); toast(p ? `Refill the tote. ${p.item} is on your Buy list` : 'Unchecked until you refill it');
+}
 function lkitTags(d) {
   const seen = new Set(['Home', 'Bug-Out Bag', 'Get-Home Bag', 'EDC', 'Vehicle', 'Pets']);
   for (const e of d.entries || []) for (const k of String(e.kit || '').split(' + ')) if (k.trim()) seen.add(k.trim());
@@ -308,7 +340,7 @@ function lrow(kind, x) {
   const name = x.item || x.action; const meta = [x.qty, x.notes].filter(Boolean).join(' · ');
   const n = lneed(x), h = lhave(x); const part = n && h > 0 && h < n;
   const cnt = n ? `<span class="chip ${x.done ? 'ok' : part ? 'warn' : ''}" style="font-weight:700">${h}/${n}</span>` : '';
-  const chips = [x.kit && kind === 'purchase' ? String(x.kit).split(' + ').map(k => `<span class="chip">#${esc(k.trim())}</span>`).join('') : '', x.pri ? `<span class="chip lp${x.pri}">${L_PRI[x.pri]}</span>` : '', lbought(x)].join('');
+  const chips = [x.kit && kind === 'purchase' ? String(x.kit).split(' + ').map(k => `<span class="chip">#${esc(k.trim())}</span>`).join('') : '', x.pri ? `<span class="chip lp${x.pri}">${L_PRI[x.pri]}</span>` : '', lbought(x), lexpChip(x)].join('');
   const hidden = lui.hide && x.done ? ' style="display:none"' : '';
   return `<div class="li ${x.done ? 'done' : ''} ${part ? 'part' : ''}"${hidden}><label class="lbox"><input type="checkbox" ${x.done ? 'checked' : ''} onchange="ltoggle('${kind}','${x.id}',this)"><span></span></label>
   <div class="lt" onclick="ledit('${kind}','${x.id}')"><b>${esc(name)}</b>${meta || chips || cnt ? `<div class="ls">${cnt}${meta ? `<span>${esc(meta)}</span>` : ''}${chips}</div>` : ''}</div></div>`;
@@ -372,14 +404,15 @@ function viewTotes() { return lviewPlan('totes') }
 function lviewPlan(kind) {
   if (!lcfg()) return lsetupCard();
   const d = lists[kind]; if (!d) return lempty(LKINDS[kind].icon + ' ' + LKINDS[kind].title);
-  let html = lheader(kind) + (d.note ? `<p class="small mute">${esc(d.note)}</p>` : '');
-  if (kind === 'totes') html += `<label class="row small" style="margin:0 0 10px"><span class="mute">Must-haves only</span><span class="switch"><input type="checkbox" ${lui.must ? 'checked' : ''} onchange="lui.must=this.checked;render()"><span></span></span></label>`;
+  let html = lheader(kind) + (d.note ? `<p class="small mute">${esc(d.note)}${d.about ? ' ' + esc(d.about) : ''}</p>` : '');
+  if (kind === 'totes') html += `<div class="row small" style="margin:0 0 10px;gap:16px"><label class="row small"><span class="mute">Must-haves only</span><span class="switch"><input type="checkbox" ${lui.must ? 'checked' : ''} onchange="lui.must=this.checked;render()"><span></span></span></label><label class="row small"><span class="mute">Use soon (${d.entries.filter(lsoon).length})</span><span class="switch"><input type="checkbox" ${lui.soon ? 'checked' : ''} onchange="lui.soon=this.checked;render()"><span></span></span></label></div>`;
+  if (kind === 'totes' && lui.soon && !d.entries.some(lsoon)) html += '<div class="empty small">Nothing is due in the next 90 days. Add a best-by date to an item to track it here.</div>';
   for (const k of [...new Set(d.entries.map(e => e.kit))]) {
-    const rows = d.entries.filter(x => x.kit === k && lmatch(x) && !(kind === 'totes' && lui.must && x.pri === 'N')); if (!rows.length) continue;
+    const rows = d.entries.filter(x => x.kit === k && lmatch(x) && !(kind === 'totes' && lui.must && x.pri === 'N') && !(kind === 'totes' && lui.soon && !lsoon(x))); if (!rows.length) continue;
     const cats = [...new Set(rows.map(r => r.cat))];
     const body = cats.map(c => `${c ? `<div class="la">${esc(c)}</div>` : ''}<div class="list" style="margin-bottom:8px">${rows.filter(r => r.cat === c).map(r => lrow(kind, r)).join('')}</div>`).join('');
-    const done = rows.filter(r => r.done).length; const open = lui.q ? true : lui.open['d:' + k] ?? false;
-    html += `<details class="lg" ${open ? 'open' : ''} ontoggle="lui.open['d:${esc(k)}']=this.open"><summary><span class="lgt">${esc(k)}</span><span class="chip">${done}/${rows.length}</span></summary>${d.fit?.[k] ? `<p class="tiny mute" style="margin:0 0 8px">${esc(d.fit[k])}</p>` : ''}${body}
+    const done = rows.filter(r => r.done).length; const open = lui.q || (kind === 'totes' && lui.soon) ? true : lui.open['d:' + k] ?? false; const fit = d.cards?.[k]?.fit || d.fit?.[k];
+    html += `<details class="lg" ${open ? 'open' : ''} ontoggle="lui.open['d:${esc(k)}']=this.open"><summary><span class="lgt">${esc(k)}</span><span class="chip">${done}/${rows.length}</span></summary>${fit ? `<p class="tiny mute" style="margin:0 0 8px">${esc(fit)}</p>` : ''}${body}
     <button class="btn sm ghost" style="margin:0 0 4px" onclick='ledit("${kind}",null,${JSON.stringify({kit: k, cat: ''}).replace(/'/g, '&#39;')})'>+ Add item</button></details>`;
   }
   return html;
