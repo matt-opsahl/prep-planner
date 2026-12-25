@@ -211,21 +211,72 @@ function ledit(kind, id, preset = {}) {
     if ('need' in v) { v.need = v.need === '' ? 0 : Math.max(0, parseInt(v.need, 10) || 0) }
     if ('have' in v) { v.have = Math.max(0, parseInt(v.have, 10) || 0); const nn = lneed({...x, ...v}); if (nn) v.done = v.have >= nn }
     if (!(v.item || v.action)) { toast('Give it a name'); return false }
+    const also = kind === 'purchase' ? lalsoRead($('#dlgForm')) : []; let saved;
     const cur = lists[kind]; // a sync may have swapped in a new copy while the dialog was open
     if (isNew) {
       const n = {id: (kind === 'purchase' ? 'p' : kind === 'goals' ? 'g' : kind === 'totes' ? 't' : isAct ? 'a' : 'm') + uid(), ord: lnextOrd(cur, preset._after), done: false, ...v};
       delete n._act; delete n._after;
-      (isAct ? (cur.actions ??= []) : cur.entries).push(n); ltouch(n);
+      (isAct ? (cur.actions ??= []) : cur.entries).push(n); ltouch(n); saved = n;
     } else {
       const tx = lfind(kind, id);
       if (!tx) { toast('That item was deleted on another device'); render(); return }
-      Object.assign(tx, v); ltouch(tx);
+      const old = tx.item; Object.assign(tx, v); ltouch(tx); saved = tx;
+      if (kind === 'purchase' && old !== tx.item) for (const o of llinked(tx.id)) if (o.e.item === old) { o.e.item = tx.item; ltouch(o.e) }
     }
+    if (also.length) { lalsoSave(saved, also); toast('Also added to ' + also.map(a => a.kit).join(', ')) }
     render();
   });
+  if (kind === 'purchase') document.getElementById('dlgOk').parentElement.insertAdjacentHTML('beforebegin', lalsoHtml(id, x));
   if (!isNew) {
     const ok = document.getElementById('dlgOk');
     ok.insertAdjacentHTML('beforebegin', `<button class="btn danger" type="button" onclick="ldelete('${kind}','${id}')" style="margin-right:auto">Delete</button>`);
+  }
+}
+/* ---- links from the Buy list to 14/30 Day and Totes ----
+   A goal or tote entry can carry buy:[purchase ids]. Each list keeps its own amount and its own checkmark;
+   the linked entry only SHOWS whether it has been bought. */
+function lbought(x) {
+  if (!x.buy || !x.buy.length || !lists.purchase || x.done) return '';
+  const b = x.buy.map(id => lfind('purchase', id)).filter(Boolean); if (!b.length) return '';
+  const n = b.filter(p => p.done).length;
+  if (n === b.length) return '<span class="chip ok">🛒 Bought</span>';
+  if (b.length === 1) { const h = lhave(b[0]); return h > 0 ? `<span class="chip warn">🛒 ${h} of ${lneed(b[0])} bought</span>` : '' }
+  const some = b.filter(p => p.done || lhave(p) > 0).length;
+  return some ? `<span class="chip warn">🛒 ${n ? `${n} of ${b.length} bought` : 'partly bought'}</span>` : '';
+}
+function llinked(id) { return ['goals', 'totes'].flatMap(k => (lists[k]?.entries || []).filter(e => (e.buy || []).includes(id)).map(e => ({kind: k, e}))) }
+function lplaces(kind) { return [...new Set((lists[kind]?.entries || []).map(e => e.kit))].filter(k => k !== 'Load Order') }
+function lalsoHtml(id, x) {
+  if (!lists.goals && !lists.totes) return '';
+  const on = id ? llinked(id) : [];
+  const has = k => on.some(o => o.e.kit === k);
+  const row = (k, name) => has(k) ? '' : `<div class="row alrow"><label class="row"><input type="checkbox" name="${name}">${esc(k)}</label><input name="${name}_q" type="text" placeholder="How many" aria-label="How many for ${esc(k)}" oninput="if(this.value)this.form.elements['${name}'].checked=true"></div>`;
+  const cats = [...new Set((lists.goals?.entries || []).map(e => e.cat))];
+  const guess = /^Grocery/.test(x.store || '') || !x.store ? 'Food' : /^Pharm/.test(x.store) ? 'Medical' : /^Elec/.test(x.store) ? 'Light & Power' : /^(Outdoor|Hardware)/.test(x.store) ? 'Heat & Cooking' : 'Hygiene & Sanitation';
+  let h = `<fieldset class="also"><legend>Also add to</legend>`;
+  if (on.length) h += `<p class="small mute" style="margin:0 0 8px">Already in: ${on.map(o => `<b>${esc(o.e.kit)}</b>${o.e.qty ? ` (${esc(o.e.qty)})` : ''}`).join(', ')}</p>`;
+  if (lists.goals && !(has('14 Days') && has('30 Days'))) h += row('14 Days', 'al14') + row('30 Days', 'al30') + `<label class="f"><span>Section in 14/30 Day</span><select name="alcat">${cats.map(c => `<option ${c === guess ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>`;
+  if (lists.totes) h += `<label class="f"><span>Tote</span><select name="altote"><option value="">None</option>${lplaces('totes').filter(k => !has(k)).map(k => `<option>${esc(k)}</option>`).join('')}</select></label>
+    <div class="row alrow"><select name="alpri" aria-label="Must have or nice to have"><option value="M">Must have</option><option value="N">Nice to have</option></select><input name="altote_q" type="text" placeholder="How many" aria-label="How many in the tote"></div>`;
+  return h + `<p class="tiny mute" style="margin:6px 0 0">Leave "How many" blank to use the same amount as above.</p></fieldset>`;
+}
+function lalsoRead(f) {
+  const v = n => f.elements[n]?.value?.trim() || ''; const out = [];
+  if (f.elements.al14?.checked) out.push({kind: 'goals', kit: '14 Days', cat: v('alcat'), qty: v('al14_q')});
+  if (f.elements.al30?.checked) out.push({kind: 'goals', kit: '30 Days', cat: v('alcat'), qty: v('al30_q')});
+  if (v('altote')) out.push({kind: 'totes', kit: v('altote'), qty: v('altote_q'), pri: v('alpri')});
+  return out;
+}
+function lalsoSave(p, picks) {
+  for (const k of picks) {
+    const d = lists[k.kind]; if (!d) continue;
+    const inKit = d.entries.filter(e => e.kit === k.kit);
+    const same = inKit.find(e => e.item.trim().toLowerCase() === p.item.trim().toLowerCase());
+    if (same) { same.buy = [...new Set([...(same.buy || []), p.id])]; if (k.qty) same.qty = k.qty; ltouch(same); continue }
+    const cats = [...new Set(inKit.map(e => e.cat))]; const cat = k.kind === 'goals' ? k.cat : cats.includes('') ? '' : cats[cats.length - 1] || '';
+    const near = inKit.filter(e => e.cat === cat); const after = Math.max(0, ...(near.length ? near : inKit).map(e => e.ord || 0));
+    const n = {id: (k.kind === 'goals' ? 'g' : 't') + uid(), ord: lnextOrd(d, after), kit: k.kit, cat, item: p.item, qty: k.qty || p.qty || '', pri: k.pri || '', buy: [p.id], done: false};
+    d.entries.push(n); d.entries.sort((a, b) => (a.ord || 0) - (b.ord || 0)); ltouch(n);
   }
 }
 function lkitTags(d) {
@@ -257,7 +308,7 @@ function lrow(kind, x) {
   const name = x.item || x.action; const meta = [x.qty, x.notes].filter(Boolean).join(' · ');
   const n = lneed(x), h = lhave(x); const part = n && h > 0 && h < n;
   const cnt = n ? `<span class="chip ${x.done ? 'ok' : part ? 'warn' : ''}" style="font-weight:700">${h}/${n}</span>` : '';
-  const chips = [x.kit && kind === 'purchase' ? String(x.kit).split(' + ').map(k => `<span class="chip">#${esc(k.trim())}</span>`).join('') : '', x.pri ? `<span class="chip lp${x.pri}">${L_PRI[x.pri]}</span>` : ''].join('');
+  const chips = [x.kit && kind === 'purchase' ? String(x.kit).split(' + ').map(k => `<span class="chip">#${esc(k.trim())}</span>`).join('') : '', x.pri ? `<span class="chip lp${x.pri}">${L_PRI[x.pri]}</span>` : '', lbought(x)].join('');
   const hidden = lui.hide && x.done ? ' style="display:none"' : '';
   return `<div class="li ${x.done ? 'done' : ''} ${part ? 'part' : ''}"${hidden}><label class="lbox"><input type="checkbox" ${x.done ? 'checked' : ''} onchange="ltoggle('${kind}','${x.id}',this)"><span></span></label>
   <div class="lt" onclick="ledit('${kind}','${x.id}')"><b>${esc(name)}</b>${meta || chips || cnt ? `<div class="ls">${cnt}${meta ? `<span>${esc(meta)}</span>` : ''}${chips}</div>` : ''}</div></div>`;
